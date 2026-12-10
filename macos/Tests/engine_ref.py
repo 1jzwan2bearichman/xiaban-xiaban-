@@ -65,6 +65,11 @@ def hm(seconds):
     return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
 
 
+def menu_bar_countdown(now, off):
+    """HH:MM until clock-out. The last partial minute and anything past it are 00:00."""
+    return hm(max(0, off - now))
+
+
 def amount(seconds):
     h, m = divmod(seconds, 3600)
     m //= 60

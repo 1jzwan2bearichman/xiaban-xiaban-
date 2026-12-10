@@ -266,30 +266,3 @@ enum TextDraw {
     }
 }
 
-enum MenuBarIcon {
-    /// Black-blob silhouette. Replaced when `MenuBarIcon.png` or `.pdf` is in the bundle.
-    static func image() -> NSImage {
-        if let bundled = bundled() { return bundled }
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(ovalIn: rect.insetBy(dx: 1, dy: 1)).fill()
-            NSGraphicsContext.current?.compositingOperation = .destinationOut
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: CGRect(x: 5.2, y: 8.8, width: 2.3, height: 5.2), xRadius: 1.1, yRadius: 1.1).fill()
-            NSBezierPath(roundedRect: CGRect(x: 10.2, y: 8.8, width: 2.3, height: 5.2), xRadius: 1.1, yRadius: 1.1).fill()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-
-    private static func bundled() -> NSImage? {
-        let bundle = Bundle.main
-        let url = bundle.url(forResource: "MenuBarIcon", withExtension: "png")
-            ?? bundle.url(forResource: "MenuBarIcon", withExtension: "pdf")
-        guard let url, let image = NSImage(contentsOf: url) else { return nil }
-        image.isTemplate = true
-        image.size = NSSize(width: 18, height: 18)
-        return image
-    }
-}

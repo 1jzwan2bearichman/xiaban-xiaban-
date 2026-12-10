@@ -6,16 +6,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let onSettings: () -> Void
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var shownStatus = ""
+    private var shownClock = ""
 
     init(session: Session, onSettings: @escaping () -> Void) {
         self.session = session
         self.onSettings = onSettings
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // Fixed width: tabular HH:MM never changes the item's size as the minutes tick.
+        item = NSStatusBar.system.statusItem(withLength: MenuBarCountdown.canvasWidth)
         super.init()
         if let button = item.button {
-            button.image = MenuBarIcon.image()
             button.imagePosition = .imageOnly
-            button.setAccessibilityLabel("下班倒计时")
+            button.imageScaling = .scaleNone
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -41,9 +42,16 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func refresh() {
         let line = session.statusLine
-        guard line != shownStatus else { return }
-        shownStatus = line
-        status.title = line
+        if line != shownStatus {
+            shownStatus = line
+            status.title = line
+        }
+        let moment = Moment(date: Date())
+        let clock = ClockFormat.menuBarCountdown(now: moment.secondOfDay, off: session.schedule.offSeconds)
+        guard clock != shownClock else { return }
+        shownClock = clock
+        item.button?.image = MenuBarCountdown.image(clock)
+        item.button?.setAccessibilityLabel("距下班 \(clock)")
     }
 
     func menuWillOpen(_ menu: NSMenu) {

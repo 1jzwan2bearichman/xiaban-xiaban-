@@ -26,6 +26,7 @@ APP_SOURCES=(
   "$MACOS/Sources/App/LoginItem.swift"
   "$MACOS/Sources/App/Session.swift"
   "$MACOS/Sources/App/BlobArtist.swift"
+  "$MACOS/Sources/App/MenuBarCountdown.swift"
   "$MACOS/Sources/App/WidgetView.swift"
   "$MACOS/Sources/App/StatusItemController.swift"
   "$MACOS/Sources/App/SettingsWindow.swift"
@@ -99,12 +100,6 @@ cp "$ROOT/copy/copy.json" "$APP/Contents/Resources/copy.json"
 cp "$MACOS/Resources/ICONS.md" "$APP/Contents/Resources/ICONS.md"
 if [[ -f "$MACOS/Resources/AppIcon.icns" ]]; then
   cp "$MACOS/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-fi
-if [[ -f "$MACOS/Resources/MenuBarIcon.png" ]]; then
-  cp "$MACOS/Resources/MenuBarIcon.png" "$APP/Contents/Resources/MenuBarIcon.png"
-fi
-if [[ -f "$MACOS/Resources/MenuBarIcon.pdf" ]]; then
-  cp "$MACOS/Resources/MenuBarIcon.pdf" "$APP/Contents/Resources/MenuBarIcon.pdf"
 fi
 
 # Ad-hoc signature so a locally built app can open. This does not disable Gatekeeper.

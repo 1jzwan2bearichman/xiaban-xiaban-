@@ -178,10 +178,21 @@ private func checkCopy() {
     expect(catalog.pick(stage: .lunch, weekday: 3, avoiding: nil) == nil, "lunch picks nothing")
 }
 
+private func checkMenuBarClock() {
+    expect(ClockFormat.menuBarCountdown(now: clock("16:15"), off: clock("18:30")) == "02:15", "16:15 to 18:30 is 02:15")
+    expect(ClockFormat.menuBarCountdown(now: clock("10:36"), off: clock("18:30")) == "07:54", "10:36 to 18:30 is 07:54")
+    expect(ClockFormat.menuBarCountdown(now: clock("18:29:00"), off: clock("18:30")) == "00:01", "one full minute left")
+    expect(ClockFormat.menuBarCountdown(now: clock("18:29:30"), off: clock("18:30")) == "00:00", "partial minute reads 00:00")
+    expect(ClockFormat.menuBarCountdown(now: clock("18:30:00"), off: clock("18:30")) == "00:00", "at clock-out")
+    expect(ClockFormat.menuBarCountdown(now: clock("19:10:00"), off: clock("18:30")) == "00:00", "after clock-out")
+    expect(ClockFormat.menuBarCountdown(now: clock("09:00"), off: clock("17:45")) == "08:45", "uses the configured clock-out")
+}
+
 checkNominal()
 checkMockup()
 checkMakeupAndSettings()
 checkCopy()
+checkMenuBarClock()
 
 if failures == 0 {
     print("ok")

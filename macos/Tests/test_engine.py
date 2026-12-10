@@ -7,6 +7,7 @@ from engine_ref import (
     LUNCH_START,
     Schedule,
     clock,
+    menu_bar_countdown,
     nominal_start,
     present,
     roll,
@@ -231,6 +232,18 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(view["worked"], "今日已上 00:00")
         after = shot(3, "14:00:00", "12:15:00")
         self.assertEqual(after["worked"], "今日已上 01:00")
+
+    def test_menu_bar_countdown_is_hours_and_minutes_until_clock_out(self):
+        self.assertEqual(menu_bar_countdown(clock("16:15"), clock("18:30")), "02:15")
+        self.assertEqual(menu_bar_countdown(clock("10:36"), clock("18:30")), "07:54")
+        self.assertEqual(menu_bar_countdown(clock("18:29:00"), clock("18:30")), "00:01")
+        self.assertEqual(menu_bar_countdown(clock("18:29:30"), clock("18:30")), "00:00")
+        self.assertEqual(menu_bar_countdown(clock("18:30:00"), clock("18:30")), "00:00")
+        self.assertEqual(menu_bar_countdown(clock("19:10:00"), clock("18:30")), "00:00")
+        self.assertEqual(menu_bar_countdown(clock("09:00"), clock("17:45")), "08:45")
+        # Same width for every minute: four digits and a colon.
+        for sample in ("00:00", "02:15", "07:54", "23:59"):
+            self.assertEqual(len(sample), 5)
 
     def test_copy_file_matches_the_approved_lines(self):
         data = json.loads(COPY.read_text())

@@ -186,6 +186,13 @@ enum ClockFormat {
         return String(format: "%02d:%02d", s / 3600, (s % 3600) / 60)
     }
 
+    /// Menu-bar countdown until today's clock-out. Floors to HH:MM.
+    /// The last partial minute and any time after clock-out both read 00:00.
+    static func menuBarCountdown(now secondOfDay: Int, off offSecond: Int) -> String {
+        let remain = max(0, offSecond - secondOfDay)
+        return hm(remain)
+    }
+
     /// "8 小时", "7.5 小时", "7 小时 20 分", "30 分钟".
     static func amount(_ seconds: Int) -> String {
         let h = seconds / 3600
