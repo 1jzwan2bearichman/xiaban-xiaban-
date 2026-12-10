@@ -188,15 +188,20 @@ private func checkMenuBarClock() {
     expect(ClockFormat.menuBarCountdown(now: clock("09:00"), off: clock("17:45")) == "08:45", "uses the configured clock-out")
 }
 
-checkNominal()
-checkMockup()
-checkMakeupAndSettings()
-checkCopy()
-checkMenuBarClock()
+@main
+enum RunCases {
+    static func main() {
+        checkNominal()
+        checkMockup()
+        checkMakeupAndSettings()
+        checkCopy()
+        checkMenuBarClock()
 
-if failures == 0 {
-    print("ok")
-} else {
-    fputs("\(failures) failed\n", stderr)
-    exit(1)
+        if failures == 0 {
+            print("ok")
+        } else {
+            fputs("\(failures) failed\n", stderr)
+            exit(1)
+        }
+    }
 }

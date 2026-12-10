@@ -1,7 +1,7 @@
 import AppKit
 
 struct BlobPose {
-    enum Eye {
+    enum Eye: Equatable {
         case capsules(length: CGFloat, slant: CGFloat)
         case lunch
         case surprise
