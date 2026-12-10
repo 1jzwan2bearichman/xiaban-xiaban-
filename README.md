@@ -1,15 +1,44 @@
 # 下班倒计时
 
-Mac 桌面下班倒计时插件，黑色团子陪你等下班。下班时间和每天的工作时长都可以自己设置。
+Mac 桌面常驻的下班倒计时。黑色团子陪你等下班，背景是透明的。下班时间和每天的工作时长可以自己设，默认 18:30、8 小时。
 
-A Mac desktop countdown to the end of the workday, with a little black blob keeping you company. The clock-out time and daily working hours can both be customized.
+A Mac desktop countdown to the end of the workday. A black blob keeps you company on a transparent background. Clock-out time and daily hours are editable; the defaults are 18:30 and 8 hours.
 
 ## 现在有什么
 
 - `design/`：定稿设计 v2.3（补卡流程），以及 v2.2 的状态总览和惊讶动效。
-- `copy/`：各阶段的趣味文案。
+- `copy/`：各阶段的趣味文案。同一阶段里的句子随机出现。
+- `macos/`：菜单栏应用。构建后得到 `dist/Xiaban.app`，不会装进「应用程序」。
 
-程序还没开始写。
+## 在 Mac 上构建
+
+需要 macOS 13 或更新，并装有 Xcode 命令行工具（`xcode-select --install`）。在仓库根目录执行：
+
+```bash
+bash macos/scripts/build-app.sh
+```
+
+脚本会先跑工时规则测试，再在 `dist/Xiaban.app` 里生成应用，并做临时签名。它不会把应用拷进「应用程序」，也不会启动它。构建完成后，在 Finder 里打开 `dist/Xiaban.app`。
+
+在本机刚构建出来的应用可以直接打开，不需要关闭 Gatekeeper，也不要执行 `sudo spctl --master-disable`。应用不联网，不申请辅助功能、屏幕录制或其他隐私权限。开机启动是设置里的可选项，默认关闭。
+
+这不是经过 Apple 公证的安装包。换一台 Mac 使用时，请在那台 Mac 上重新构建，而不是关掉 Gatekeeper。
+
+没有 Xcode 图形界面也可以，脚本用的是 `swiftc` 和 `codesign`。
+
+## 图标
+
+软件图标和菜单栏图标的画面还在另画。接入位置写在 `macos/Resources/ICONS.md`。把 `AppIcon.icns`、`MenuBarIcon.png`（或 `.pdf`）放进 `macos/Resources/` 后重新构建即可。没放菜单栏图时，状态栏会临时用黑色团子的剪影。
+
+## 规则测试
+
+工时、阶段和总览图里的示例数字有一份对照实现，在这台没有 Mac SDK 的环境里也能跑：
+
+```bash
+python3 -m unittest discover -s macos/Tests -v
+```
+
+Mac 上的构建脚本会另外编译并运行 `macos/Tests/RunCases.swift`，用同一组数字检查 Swift 实现。
 
 ## 协作方式
 
