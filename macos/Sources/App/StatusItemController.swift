@@ -7,12 +7,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var shownStatus = ""
     private var shownClock = ""
+    private var menuIsOpen = false
+    private var clockWhileMenuOpen: String?
 
     init(session: Session, onSettings: @escaping () -> Void) {
         self.session = session
         self.onSettings = onSettings
-        // Fixed width: tabular HH:MM never changes the item's size as the minutes tick.
-        item = NSStatusBar.system.statusItem(withLength: MenuBarCountdown.canvasWidth)
+        // Fixed integer width, set once. A changing or fractional length can make the
+        // menu bar relayout on every assignment (macOS 14 and later are picky about this).
+        item = NSStatusBar.system.statusItem(withLength: 60)
         super.init()
         if let button = item.button {
             button.imagePosition = .imageOnly
@@ -49,15 +52,32 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let moment = Moment(date: Date())
         let clock = ClockFormat.menuBarCountdown(now: moment.secondOfDay, off: session.schedule.offSeconds)
         guard clock != shownClock else { return }
-        shownClock = clock
-        item.button?.image = MenuBarCountdown.image(clock)
-        item.button?.setAccessibilityLabel("距下班 \(clock)")
+        if menuIsOpen {
+            clockWhileMenuOpen = clock
+            return
+        }
+        applyClock(clock)
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        menuIsOpen = true
         session.tick(now: Date())
         shownStatus = ""
         refresh()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuIsOpen = false
+        if let clock = clockWhileMenuOpen {
+            clockWhileMenuOpen = nil
+            applyClock(clock)
+        }
+    }
+
+    private func applyClock(_ clock: String) {
+        shownClock = clock
+        item.button?.image = MenuBarCountdown.image(clock)
+        item.button?.setAccessibilityLabel("距下班 \(clock)")
     }
 
     @objc private func openSettings() { onSettings() }

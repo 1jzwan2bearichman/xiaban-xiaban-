@@ -146,6 +146,20 @@ final class Session {
 
     var statusLine: String { StageEngine.summary(presentation, schedule: schedule) }
 
+    /// Click, jelly text, and the short celebration hop use 12 fps. Everything else stays at 8.
+    func prefersSmoothAnimation(at now: Date) -> Bool {
+        if let click, click.age(now) < click.duration { return true }
+        if let pop {
+            let elapsed = now.timeIntervalSince(pop.start)
+            if elapsed >= 0, elapsed < 4.2 { return true }
+        }
+        return presentation.stage == .celebrate
+    }
+
+    func flush() {
+        store.flush()
+    }
+
     private func persist() {
         store.save(
             schedule: schedule,

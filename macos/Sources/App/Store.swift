@@ -24,10 +24,13 @@ struct PersistedState: Codable {
 final class AppStore {
     let fileURL: URL
     private(set) var state: PersistedState
+    private let writer = DispatchQueue(label: "xiaban.state", qos: .utility)
+    private static let maxFileBytes = 64 * 1024
 
     init(fileURL: URL = AppStore.defaultURL) {
         self.fileURL = fileURL
         if let data = try? Data(contentsOf: fileURL),
+           data.count <= Self.maxFileBytes,
            let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
             state = decoded
         } else {
@@ -71,22 +74,30 @@ final class AppStore {
         write()
     }
 
+    /// Wait for the last save. Used only when quitting, so a clock-out is not lost.
+    func flush() {
+        writer.sync {}
+    }
+
     private func write() {
-        let directory = fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(state) else { return }
-        let temporary = fileURL.appendingPathExtension("tmp")
-        do {
-            try data.write(to: temporary, options: .atomic)
-            if FileManager.default.fileExists(atPath: fileURL.path) {
-                _ = try FileManager.default.replaceItemAt(fileURL, withItemAt: temporary)
-            } else {
-                try FileManager.default.moveItem(at: temporary, to: fileURL)
+        let url = fileURL
+        writer.async {
+            let directory = url.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let temporary = url.appendingPathExtension("tmp")
+            do {
+                try data.write(to: temporary, options: .atomic)
+                if FileManager.default.fileExists(atPath: url.path) {
+                    _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
+                } else {
+                    try FileManager.default.moveItem(at: temporary, to: url)
+                }
+            } catch {
+                try? data.write(to: url, options: .atomic)
             }
-        } catch {
-            try? data.write(to: fileURL, options: .atomic)
         }
     }
 }

@@ -13,6 +13,9 @@ final class WidgetView: NSView {
     private var frameOrigin: NSPoint?
     private var dragged = false
 
+    /// True between mouseDown and mouseUp, so click-through is not turned on mid-drag.
+    var isInteracting: Bool { dragScreen != nil }
+
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
@@ -412,8 +415,10 @@ enum WidgetWindow {
             backing: .buffered,
             defer: false
         )
-        panel.isFloatingPanel = true
-        panel.level = .floating
+        // Desktop-icon level: behind normal windows, and not over a fullscreen app.
+        // fullScreenAuxiliary is intentionally absent.
+        panel.isFloatingPanel = false
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -421,12 +426,15 @@ enum WidgetWindow {
         panel.hidesOnDeactivate = false
         panel.isMovable = false
         panel.isReleasedWhenClosed = false
-        panel.ignoresMouseEvents = false
+        panel.ignoresMouseEvents = true
+        panel.animationBehavior = .none
 
         let view = WidgetView(frame: NSRect(origin: .zero, size: size))
         view.wantsLayer = true
+        view.layerContentsRedrawPolicy = .onSetNeedsDisplay
         view.layer?.isOpaque = false
         view.layer?.backgroundColor = NSColor.clear.cgColor
+        view.layer?.actions = ["contents": NSNull()]
         view.session = session
         view.onMoved = { [weak session] point in
             session?.setOrigin(x: point.x, y: point.y)

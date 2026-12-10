@@ -210,6 +210,14 @@ enum BlobArtist {
 }
 
 enum TextDraw {
+    private static let textShadow: NSShadow = {
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 2.4
+        shadow.shadowOffset = NSSize(width: 0, height: 1)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
+        return shadow
+    }()
+
     static func rounded(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont {
         let base = NSFont.systemFont(ofSize: size, weight: weight)
         if let descriptor = base.fontDescriptor.withDesign(.rounded),
@@ -227,10 +235,7 @@ enum TextDraw {
         stroke: CGFloat = 2
     ) {
         guard !text.isEmpty, alpha > 0.01 else { return }
-        let shadow = NSShadow()
-        shadow.shadowBlurRadius = 2.4
-        shadow.shadowOffset = NSSize(width: 0, height: 1)
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
+        let shadow = textShadow
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: NSColor.white.withAlphaComponent(alpha),

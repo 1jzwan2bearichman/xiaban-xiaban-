@@ -28,7 +28,9 @@ bash macos/scripts/build-app.sh
 
 ## 图标
 
-软件图标是方案 A 的暖米白底，在 `macos/Resources/AppIcon.icns`。Finder 和程序坞都用这张图。菜单栏状态项仍由程序绘制：团子在左，离下班还有多久的数字在右。
+软件图标是方案 A 的暖米白底，在 `macos/Resources/AppIcon.icns`。Finder 里，以及把应用固定在程序坞时，用的是这张图。应用运行时留在菜单栏，不占程序坞图标，也不抢当前窗口的焦点，这样开机启动不会把登录界面顶住。菜单栏状态项由程序绘制：团子在左，离下班还有多久的数字在右。
+
+最低系统是 macOS 13。工程按 macOS 13 的 AppKit 编写（构建目标 `apple-macosx13.0`）。
 
 ## 规则测试
 

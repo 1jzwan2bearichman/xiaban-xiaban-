@@ -1,18 +1,23 @@
 import AppKit
 
+/// Built against the macOS 13 AppKit surface (`-target *-apple-macosx13.0`).
+/// The widget is an accessory (menu bar) app: it does not take a Dock tile while
+/// running, so a login item cannot steal the login session. Finder and a Dock
+/// shortcut still use AppIcon.icns.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var session: Session!
     private var panel: NSPanel!
     private var status: StatusItemController!
     private var settings: SettingsController!
-    private var timer: Timer?
-    private var activity: NSObjectProtocol?
+    private var frameTimer: Timer?
+    private var smoothFrames = false
+    private var screenAsleep = false
+    private var lastLogic = Date.distantPast
+    private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Regular app so Finder and the Dock use AppIcon.icns instead of the generic icon.
-        NSApp.setActivationPolicy(.regular)
-        applyAppIcon()
-        installMainMenu()
+        // Accessory: no Dock tile, no focus steal. Login launch stays in the background.
+        NSApp.setActivationPolicy(.accessory)
         let store = AppStore()
         let catalog = loadCatalog()
         session = Session(store: store, catalog: catalog)
@@ -21,15 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status = StatusItemController(session: session) { [weak self] in
             self?.settings.show()
         }
-        activity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiatedAllowingIdleSystemSleep],
-            reason: "刷新下班倒计时"
-        )
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            self?.tick()
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        observeScreenSleep()
+        startFrameTimer()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -38,47 +36,98 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let activity {
-            ProcessInfo.processInfo.endActivity(activity)
+        frameTimer?.invalidate()
+        frameTimer = nil
+        let center = NSWorkspace.shared.notificationCenter
+        for observer in observers {
+            center.removeObserver(observer)
         }
+        observers.removeAll()
+        session?.flush()
     }
 
-    private func tick() {
-        session.tick(now: Date())
+    /// Logic is cheap and runs a few times a second. Drawing is skipped when the
+    /// widget is covered or the display is asleep, and the timer is not in
+    /// `.common` mode so it does not run while a menu is tracking.
+    private func frame() {
+        let now = Date()
+        if now.timeIntervalSince(lastLogic) >= 0.25 {
+            lastLogic = now
+            session.tick(now: now)
+            status.refresh()
+            updateClickThrough()
+            let wantSmooth = session.prefersSmoothAnimation(at: now)
+            if wantSmooth != smoothFrames {
+                smoothFrames = wantSmooth
+                startFrameTimer()
+                return
+            }
+        }
+        let visible = panel.occlusionState.contains(.visible)
+        let timerInterval = frameTimer?.timeInterval ?? 0
+        if !visible {
+            // Covered by other windows: wake about twice a second, don't redraw.
+            if timerInterval < 0.4 { startFrameTimer(interval: 0.5) }
+            return
+        }
+        if timerInterval > 0.2 {
+            startFrameTimer()
+            return
+        }
         panel.contentView?.needsDisplay = true
-        status.refresh()
     }
 
-    private func applyAppIcon() {
-        guard let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-              let image = NSImage(contentsOf: url) else { return }
-        NSApp.applicationIconImage = image
+    private func startFrameTimer(interval override: TimeInterval? = nil) {
+        frameTimer?.invalidate()
+        guard !screenAsleep else {
+            frameTimer = nil
+            return
+        }
+        let interval = override ?? (smoothFrames ? 1.0 / 12.0 : 1.0 / 8.0)
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            self?.frame()
+        }
+        timer.tolerance = interval * 0.2
+        RunLoop.main.add(timer, forMode: .default)
+        frameTimer = timer
     }
 
-    private func installMainMenu() {
-        let main = NSMenu()
-        let appItem = NSMenuItem()
-        let appMenu = NSMenu()
-        let settingsItem = appMenu.addItem(
-            withTitle: "打开设置…",
-            action: #selector(showSettings),
-            keyEquivalent: ","
-        )
-        settingsItem.target = self
-        appMenu.addItem(.separator())
-        let quit = appMenu.addItem(
-            withTitle: "退出下班倒计时",
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        )
-        quit.target = NSApp
-        appItem.submenu = appMenu
-        main.addItem(appItem)
-        NSApp.mainMenu = main
+    private func observeScreenSleep() {
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(
+            forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.screenAsleep = true
+            self?.frameTimer?.invalidate()
+            self?.frameTimer = nil
+        })
+        observers.append(center.addObserver(
+            forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.screenAsleep = false
+            self.startFrameTimer()
+        })
     }
 
-    @objc private func showSettings() {
-        settings?.show()
+    /// Clicks pass through the transparent part of the widget. Polling
+    /// `NSEvent.mouseLocation` does not need Accessibility.
+    private func updateClickThrough() {
+        guard let view = panel.contentView as? WidgetView else { return }
+        if view.isInteracting {
+            panel.ignoresMouseEvents = false
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        guard panel.frame.contains(mouse) else {
+            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
+            return
+        }
+        let local = view.convert(panel.convertPoint(fromScreen: mouse), from: nil)
+        let accept = view.blobContains(local)
+        if panel.ignoresMouseEvents == accept {
+            panel.ignoresMouseEvents = !accept
+        }
     }
 
     private func loadCatalog() -> CopyCatalog {

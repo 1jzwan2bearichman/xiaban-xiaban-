@@ -12,12 +12,35 @@ enum MenuBarCountdown {
     private static let digitX: CGFloat = 21
     private static let digitWidth: CGFloat = 37.19
 
+    /// Rasterized once per minute. A drawing-handler image would be executed again
+    /// on every menu-bar layout, which can stall the status bar.
     static func image(_ countdown: String) -> NSImage {
-        let text = countdown
-        let image = NSImage(size: NSSize(width: canvasWidth, height: canvasHeight), flipped: false) { _ in
-            draw(text)
-            return true
+        let scale: CGFloat = 2
+        let size = NSSize(width: canvasWidth, height: canvasHeight)
+        let image = NSImage(size: size)
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int((canvasWidth * scale).rounded()),
+            pixelsHigh: Int((canvasHeight * scale).rounded()),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return image
         }
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        let ctx = NSGraphicsContext.current?.cgContext
+        ctx?.scaleBy(x: scale, y: scale)
+        ctx?.clear(CGRect(origin: .zero, size: size))
+        draw(countdown)
+        NSGraphicsContext.restoreGraphicsState()
+        image.addRepresentation(rep)
         image.isTemplate = true
         return image
     }

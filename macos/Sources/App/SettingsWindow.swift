@@ -29,7 +29,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         window.isReleasedWhenClosed = false
         window.setContentSize(NSSize(width: 480, height: 500))
         build()
-        reloadFields()
+        // Login-item status is read only when the window opens, never at launch.
     }
 
     func show() {
