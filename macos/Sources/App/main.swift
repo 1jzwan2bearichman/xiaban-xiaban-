@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var status: StatusItemController!
     private var settings: SettingsController!
     private var frameTimer: Timer?
-    private var smoothFrames = false
     private var screenAsleep = false
     private var lastLogic = Date.distantPast
     private var observers: [NSObjectProtocol] = []
@@ -56,12 +55,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             session.tick(now: now)
             status.refresh()
             updateClickThrough()
-            let wantSmooth = session.prefersSmoothAnimation(at: now)
-            if wantSmooth != smoothFrames {
-                smoothFrames = wantSmooth
-                startFrameTimer()
-                return
-            }
         }
         let visible = panel.occlusionState.contains(.visible)
         let timerInterval = frameTimer?.timeInterval ?? 0
@@ -83,11 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             frameTimer = nil
             return
         }
-        let interval = override ?? (smoothFrames ? 1.0 / 12.0 : 1.0 / 8.0)
+        // 30 fps only while the widget is on screen. Tolerance stays small so blinks
+        // and the jelly pop don't stutter. The covered-window timer uses a looser tolerance.
+        let interval = override ?? (1.0 / 30.0)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.frame()
         }
-        timer.tolerance = interval * 0.2
+        timer.tolerance = override == nil ? 0.004 : 0.1
         RunLoop.main.add(timer, forMode: .default)
         frameTimer = timer
     }

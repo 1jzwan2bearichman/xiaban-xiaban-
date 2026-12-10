@@ -55,11 +55,21 @@ struct DayKey: Equatable, Codable, Hashable {
     }
 }
 
+/// What the menu bar shows. Numbers only; the labels live in Settings.
+enum StatusBarStyle: String, Codable, Equatable {
+    case untilOff
+    case worked
+    case earned
+}
+
 /// Clock-out time and the daily work quota. Lunch and workdays stay fixed.
 struct Schedule: Equatable, Codable {
     var offHour: Int
     var offMinute: Int
     var workSeconds: Int
+    /// Monthly pay in fen (1/100 yuan). 0 means the user has not entered a salary.
+    var monthlySalaryCents: Int = 0
+    var statusBarStyle: StatusBarStyle = .untilOff
 
     static let lunchStart = 12 * 3600
     static let lunchEnd = 13 * 3600
@@ -170,6 +180,7 @@ struct Presentation: Equatable {
     var offValue: String
     var offNumeric: Bool
     var workedLine: String
+    var earnedLine: String
     var pill: String
     /// Weekend replaces the two countdowns with this title.
     var weekendTitle: String?
@@ -193,7 +204,42 @@ enum ClockFormat {
         return hm(remain)
     }
 
+    /// Menu bar text: time is HH:MM:SS, money is digits with two decimals and no currency mark.
+    static func statusBarText(style: StatusBarStyle, now: Int, off: Int, worked: Int, quota: Int, monthlyCents: Int) -> String {
+        switch style {
+        case .untilOff:
+            return hms(max(0, off - now))
+        case .worked:
+            return hms(max(0, worked))
+        case .earned:
+            let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
+            return String(format: "%.2f", Double(cents) / 100)
+        }
+    }
+
     /// "8 小时", "7.5 小时", "7 小时 20 分", "30 分钟".
+    /// China monthly pay divisor. Daily pay = monthly pay / 21.75.
+    static let payDaysPerMonth = 21.75
+
+    /// Counted work today, over the scheduled day (clock-out span minus lunch), times daily pay.
+    /// Not clocked in, or no salary, is 0. Lunch is already excluded from `worked`.
+    static func earnedCents(worked: Int, quota: Int, monthlyCents: Int) -> Int {
+        guard monthlyCents > 0, quota > 0, worked > 0 else { return 0 }
+        let raw = Double(monthlyCents) * Double(worked) / (payDaysPerMonth * Double(quota))
+        return Int(raw.rounded())
+    }
+
+    static func yuanText(_ cents: Int) -> String {
+        let sign = cents < 0 ? "-" : ""
+        let absolute = abs(cents)
+        return String(format: "%@%d.%02d", sign, absolute / 100, absolute % 100)
+    }
+
+    static func earnedLine(worked: Int, quota: Int, monthlyCents: Int) -> String {
+        let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
+        return "今日已赚 ¥\(yuanText(cents))"
+    }
+
     static func amount(_ seconds: Int) -> String {
         let h = seconds / 3600
         let m = (seconds % 3600) / 60

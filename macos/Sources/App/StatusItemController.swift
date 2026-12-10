@@ -13,13 +13,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     init(session: Session, onSettings: @escaping () -> Void) {
         self.session = session
         self.onSettings = onSettings
-        // Fixed integer width, set once. A changing or fractional length can make the
-        // menu bar relayout on every assignment (macOS 14 and later are picky about this).
-        item = NSStatusBar.system.statusItem(withLength: 60)
+        // Length follows the digit image, in points. A fixed slot smaller than the
+        // image is what clipped the icon and made macOS show an overflow chevron.
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         if let button = item.button {
             button.imagePosition = .imageOnly
-            button.imageScaling = .scaleNone
+            button.imageScaling = .scaleProportionallyDown
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -49,8 +49,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             shownStatus = line
             status.title = line
         }
-        let moment = Moment(date: Date())
-        let clock = ClockFormat.menuBarCountdown(now: moment.secondOfDay, off: session.schedule.offSeconds)
+        let clock = session.statusBarText(at: Date())
         guard clock != shownClock else { return }
         if menuIsOpen {
             clockWhileMenuOpen = clock
@@ -76,8 +75,19 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func applyClock(_ clock: String) {
         shownClock = clock
-        item.button?.image = MenuBarCountdown.image(clock)
-        item.button?.setAccessibilityLabel("距下班 \(clock)")
+        let image = MenuBarDigits.image(clock)
+        item.button?.image = image
+        let width = image.size.width
+        if abs(item.length - width) > 0.5 {
+            item.length = width
+        }
+        let label: String
+        switch session.schedule.statusBarStyle {
+        case .untilOff: label = "距下班 \(clock)"
+        case .worked: label = "已上班 \(clock)"
+        case .earned: label = "今日已赚 \(clock)"
+        }
+        item.button?.setAccessibilityLabel(label)
     }
 
     @objc private func openSettings() { onSettings() }

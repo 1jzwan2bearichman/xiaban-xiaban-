@@ -186,6 +186,19 @@ private func checkMenuBarClock() {
     expect(ClockFormat.menuBarCountdown(now: clock("18:30:00"), off: clock("18:30")) == "00:00", "at clock-out")
     expect(ClockFormat.menuBarCountdown(now: clock("19:10:00"), off: clock("18:30")) == "00:00", "after clock-out")
     expect(ClockFormat.menuBarCountdown(now: clock("09:00"), off: clock("17:45")) == "08:45", "uses the configured clock-out")
+    let quota = clock("8:00")
+    let monthly = 21750 * 100
+    expect(ClockFormat.earnedCents(worked: 0, quota: quota, monthlyCents: monthly) == 0, "no work earns nothing")
+    expect(ClockFormat.earnedCents(worked: 120, quota: quota, monthlyCents: 0) == 0, "no salary earns nothing")
+    expect(ClockFormat.earnedCents(worked: 120, quota: quota, monthlyCents: monthly) == 417, "two minutes of a 1000-yuan day")
+    expect(ClockFormat.earnedLine(worked: 120, quota: quota, monthlyCents: monthly) == "今日已赚 ¥4.17", "yuan with two decimals")
+    expect(ClockFormat.earnedCents(worked: quota, quota: quota, monthlyCents: monthly) == 100000, "a full counted day is one daily salary")
+    expect(ClockFormat.statusBarText(style: .untilOff, now: clock("16:15:10"), off: clock("18:30"), worked: 0, quota: quota, monthlyCents: 0) == "02:14:50", "menu bar countdown includes seconds")
+    expect(ClockFormat.statusBarText(style: .untilOff, now: clock("18:30:01"), off: clock("18:30"), worked: 0, quota: quota, monthlyCents: 0) == "00:00:00", "menu bar is zero after clock-out")
+    expect(ClockFormat.statusBarText(style: .worked, now: 0, off: clock("18:30"), worked: 125, quota: quota, monthlyCents: 0) == "00:02:05", "menu bar worked time")
+    expect(ClockFormat.statusBarText(style: .worked, now: 0, off: clock("18:30"), worked: 0, quota: quota, monthlyCents: monthly) == "00:00:00", "not clocked in shows zero time")
+    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 120, quota: quota, monthlyCents: monthly) == "4.17", "menu bar money has no currency mark")
+    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 0, quota: quota, monthlyCents: monthly) == "0.00", "no work shows 0.00")
 }
 
 @main

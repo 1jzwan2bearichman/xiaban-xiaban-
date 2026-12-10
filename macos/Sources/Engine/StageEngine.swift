@@ -74,6 +74,7 @@ enum StageEngine {
                 offValue: "",
                 offNumeric: false,
                 workedLine: "",
+                earnedLine: "",
                 pill: "周末 · 不用打卡",
                 weekendTitle: "周末快乐"
             )
@@ -118,6 +119,11 @@ enum StageEngine {
             offValue: offField.0,
             offNumeric: offField.1,
             workedLine: "今日已上 \(ClockFormat.hm(worked))",
+            earnedLine: ClockFormat.earnedLine(
+                worked: record.clockIn == nil ? 0 : worked,
+                quota: schedule.workSeconds,
+                monthlyCents: schedule.monthlySalaryCents
+            ),
             pill: pill,
             weekendTitle: nil
         )

@@ -70,6 +70,27 @@ def menu_bar_countdown(now, off):
     return hm(max(0, off - now))
 
 
+PAY_DAYS = 21.75
+
+
+def earned_cents(worked, quota, monthly_cents):
+    """Daily pay is monthly/21.75. Today's pay is that times counted work / scheduled day."""
+    if monthly_cents <= 0 or quota <= 0 or worked <= 0:
+        return 0
+    raw = monthly_cents * worked / (PAY_DAYS * quota)
+    return int(round(raw))
+
+
+def yuan_text(cents):
+    sign = "-" if cents < 0 else ""
+    absolute = abs(cents)
+    return f"{sign}{absolute // 100}.{absolute % 100:02d}"
+
+
+def earned_line(worked, quota, monthly_cents):
+    return f"今日已赚 ¥{yuan_text(earned_cents(worked, quota, monthly_cents))}"
+
+
 def amount(seconds):
     h, m = divmod(seconds, 3600)
     m //= 60

@@ -146,14 +146,19 @@ final class Session {
 
     var statusLine: String { StageEngine.summary(presentation, schedule: schedule) }
 
-    /// Click, jelly text, and the short celebration hop use 12 fps. Everything else stays at 8.
-    func prefersSmoothAnimation(at now: Date) -> Bool {
-        if let click, click.age(now) < click.duration { return true }
-        if let pop {
-            let elapsed = now.timeIntervalSince(pop.start)
-            if elapsed >= 0, elapsed < 4.2 { return true }
-        }
-        return presentation.stage == .celebrate
+    /// Menu bar digits. Time includes seconds. Money has no currency mark.
+    func statusBarText(at date: Date) -> String {
+        let moment = Moment(date: date)
+        let today = record.rolled(to: moment.dayKey)
+        let worked = StageEngine.workedSeconds(moment: moment, record: today, schedule: schedule)
+        return ClockFormat.statusBarText(
+            style: schedule.statusBarStyle,
+            now: moment.secondOfDay,
+            off: schedule.offSeconds,
+            worked: today.clockIn == nil ? 0 : worked,
+            quota: schedule.workSeconds,
+            monthlyCents: schedule.monthlySalaryCents
+        )
     }
 
     func flush() {

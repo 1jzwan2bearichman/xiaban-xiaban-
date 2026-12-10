@@ -11,6 +11,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let offMinuteField = NSTextField()
     private let workHourField = NSTextField()
     private let workMinuteField = NSTextField()
+    private let salaryField = NSTextField()
+    private let dailyLabel = NSTextField(labelWithString: "")
+    private let stylePopup = NSPopUpButton()
     private let startLabel = NSTextField(labelWithString: "")
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let errorLabel = NSTextField(labelWithString: "")
@@ -27,7 +30,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         super.init()
         window.title = "设置"
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 480, height: 500))
+        window.setContentSize(NSSize(width: 480, height: 560))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -64,6 +67,20 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             title: "每天工作时长",
             controls: [workHourField, label("小时"), workHour, workMinuteField, label("分"), workMinute]
         )
+        salaryField.placeholderString = "不填为 0"
+        salaryField.alignment = .right
+        salaryField.font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        salaryField.target = self
+        salaryField.delegate = self
+        salaryField.action = #selector(valuesChanged(_:))
+        salaryField.translatesAutoresizingMaskIntoConstraints = false
+        salaryField.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        let salaryRow = row(title: "月薪", controls: [salaryField, label("元")])
+        dailyLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        stylePopup.addItems(withTitles: ["距离下班多久", "已上班多久", "今日已赚多少"])
+        stylePopup.target = self
+        stylePopup.action = #selector(styleChanged)
+        let styleRow = row(title: "状态栏样式", controls: [stylePopup])
 
         startLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         hintLabel.font = NSFont.systemFont(ofSize: 12)
@@ -95,7 +112,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            offRow, workRow, startLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            offRow, workRow, salaryRow, dailyLabel, styleRow, startLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -161,6 +178,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         workHour.integerValue = schedule.workSeconds / 3600
         workMinute.integerValue = (schedule.workSeconds % 3600) / 60
         syncFieldsFromSteppers()
+        salaryField.stringValue = salaryText(schedule.monthlySalaryCents)
+        switch schedule.statusBarStyle {
+        case .worked: stylePopup.selectItem(at: 1)
+        case .earned: stylePopup.selectItem(at: 2)
+        case .untilOff: stylePopup.selectItem(at: 0)
+        }
         loginBox.state = LoginItem.isEnabled ? .on : .off
         refreshStartLabel(schedule)
         if LoginItem.needsSystemApproval {
@@ -191,13 +214,17 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func commitSchedule() {
         let workSeconds = workHour.integerValue * 3600 + workMinute.integerValue * 60
+        let parsedSalary = salaryCents(from: salaryField.stringValue)
+        let salary = parsedSalary ?? session.schedule.monthlySalaryCents
         let candidate = Schedule(
             offHour: offHour.integerValue,
             offMinute: offMinute.integerValue,
-            workSeconds: workSeconds
+            workSeconds: workSeconds,
+            monthlySalaryCents: salary,
+            statusBarStyle: session.schedule.statusBarStyle
         )
         if candidate.isValid {
-            errorLabel.stringValue = ""
+            errorLabel.stringValue = parsedSalary == nil ? "月薪请填一个不小于 0 的数字。不填就是 0。" : ""
             session.updateSchedule(candidate)
             refreshStartLabel(candidate)
         } else if workSeconds < Schedule.minimumWork {
@@ -223,6 +250,41 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             startLabel.stringValue = "上班起点  —"
             startLabel.textColor = .systemRed
         }
+        let daily = ClockFormat.earnedCents(
+            worked: schedule.workSeconds,
+            quota: schedule.workSeconds,
+            monthlyCents: schedule.monthlySalaryCents
+        )
+        dailyLabel.stringValue = "日薪 ¥\(ClockFormat.yuanText(daily))（月薪 ÷ 21.75）"
+    }
+
+    private func salaryCents(from text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "¥", with: "")
+            .replacingOccurrences(of: "元", with: "")
+        if trimmed.isEmpty { return 0 }
+        guard let yuan = Double(trimmed), yuan >= 0, yuan <= 10_000_000 else { return nil }
+        return Int((yuan * 100).rounded())
+    }
+
+    private func salaryText(_ cents: Int) -> String {
+        if cents <= 0 { return "" }
+        if cents % 100 == 0 { return "\(cents / 100)" }
+        return ClockFormat.yuanText(cents)
+    }
+
+    @objc private func styleChanged() {
+        let style: StatusBarStyle
+        switch stylePopup.indexOfSelectedItem {
+        case 1: style = .worked
+        case 2: style = .earned
+        default: style = .untilOff
+        }
+        var schedule = session.schedule
+        guard schedule.statusBarStyle != style else { return }
+        schedule.statusBarStyle = style
+        session.updateSchedule(schedule)
     }
 
     @objc private func loginToggled() {

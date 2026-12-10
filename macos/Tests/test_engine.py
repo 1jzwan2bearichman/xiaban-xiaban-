@@ -7,6 +7,8 @@ from engine_ref import (
     LUNCH_START,
     Schedule,
     clock,
+    earned_cents,
+    earned_line,
     menu_bar_countdown,
     nominal_start,
     present,
@@ -232,6 +234,19 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(view["worked"], "今日已上 00:00")
         after = shot(3, "14:00:00", "12:15:00")
         self.assertEqual(after["worked"], "今日已上 01:00")
+
+    def test_daily_pay_uses_21_75_and_counted_work(self):
+        quota = clock("8:00")
+        # 21750 yuan / 21.75 = 1000 yuan a day. Two counted minutes is 1000 * 120/28800.
+        monthly = 21750 * 100
+        self.assertEqual(earned_cents(0, quota, monthly), 0)
+        self.assertEqual(earned_cents(120, quota, 0), 0)
+        self.assertEqual(earned_cents(120, quota, monthly), 417)
+        self.assertEqual(earned_line(120, quota, monthly), "今日已赚 ¥4.17")
+        self.assertEqual(earned_cents(quota, quota, monthly), 100000)
+        self.assertEqual(earned_line(0, quota, monthly), "今日已赚 ¥0.00")
+        # Lunch is not in the counted minutes, so a full default day is exactly one daily salary.
+        self.assertEqual(worked(clock("09:30"), clock("18:30")), quota)
 
     def test_menu_bar_countdown_is_hours_and_minutes_until_clock_out(self):
         self.assertEqual(menu_bar_countdown(clock("16:15"), clock("18:30")), "02:15")

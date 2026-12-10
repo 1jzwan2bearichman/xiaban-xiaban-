@@ -84,7 +84,6 @@ final class WidgetView: NSView {
         var ringRadius: CGFloat?
         var ringAlpha: CGFloat = 0
 
-        let breath = 1 + 0.018 * CGFloat(sin(time * 2.05))
         tilt += CGFloat(sin(time * 1.15)) * 3
 
         if stage == .celebrate {
@@ -128,7 +127,6 @@ final class WidgetView: NSView {
         let showZzz = stage == .weekendSleep && eye == .sleep
         return BlobPose(
             tilt: tilt,
-            breath: breath,
             squashX: squashX,
             squashY: squashY,
             hop: hop,
@@ -137,8 +135,7 @@ final class WidgetView: NSView {
             eyeOpen: eyeOpen,
             ringRadius: ringRadius,
             ringAlpha: ringAlpha,
-            showZzz: showZzz,
-            highlightAngle: CGFloat(time) * 0.72
+            showZzz: showZzz
         )
     }
 
@@ -223,54 +220,28 @@ final class WidgetView: NSView {
                 font: TextDraw.rounded(32, .semibold),
                 stroke: 2.4
             )
-            drawPill(
-                presentation.pill,
-                x: WidgetMetrics.leftValueX,
-                accent: Palette.color(presentation.accent),
-                kind: presentation.pillKind
-            )
         } else {
             let labelFont = NSFont.systemFont(ofSize: 12, weight: .medium)
             let timeFont = TextDraw.rounded(32, .semibold)
             let phraseFont = TextDraw.rounded(24, .semibold)
-            let maxLeft = WidgetMetrics.rightValueX - WidgetMetrics.leftValueX - 10
-            drawColumn(
-                label: presentation.hoursLabel,
-                value: presentation.hoursValue,
-                numeric: presentation.hoursNumeric,
-                labelX: WidgetMetrics.leftLabelX,
-                valueX: WidgetMetrics.leftValueX,
-                dot: Palette.color(presentation.accent),
-                labelFont: labelFont,
-                timeFont: timeFont,
-                phraseFont: phraseFont,
-                maxWidth: maxLeft
-            )
             drawColumn(
                 label: presentation.offLabel,
                 value: presentation.offValue,
                 numeric: presentation.offNumeric,
-                labelX: WidgetMetrics.rightLabelX,
-                valueX: WidgetMetrics.rightValueX,
+                labelX: WidgetMetrics.leftLabelX,
+                valueX: WidgetMetrics.leftValueX,
                 dot: .white,
                 labelFont: labelFont,
                 timeFont: timeFont,
                 phraseFont: phraseFont,
-                maxWidth: WidgetMetrics.size.width - WidgetMetrics.rightValueX - 8
+                maxWidth: WidgetMetrics.size.width - WidgetMetrics.leftValueX - 16
             )
-            let workedFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+            let earnedFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
             TextDraw.string(
-                presentation.workedLine,
+                presentation.earnedLine,
                 baselineLeft: CGPoint(x: WidgetMetrics.leftValueX, y: WidgetMetrics.workedBaseline),
-                font: workedFont,
+                font: earnedFont,
                 stroke: 1.4
-            )
-            let workedWidth = TextDraw.width(presentation.workedLine, font: workedFont)
-            drawPill(
-                presentation.pill,
-                x: max(WidgetMetrics.leftValueX + workedWidth + 14, 286),
-                accent: Palette.color(presentation.accent),
-                kind: presentation.pillKind
             )
         }
 
@@ -311,54 +282,6 @@ final class WidgetView: NSView {
             baselineLeft: CGPoint(x: valueX, y: baseline),
             font: font,
             stroke: numeric ? 2.6 : 2.0
-        )
-    }
-
-    private func drawPill(_ text: String, x: CGFloat, accent: NSColor, kind: PillKind) {
-        guard !text.isEmpty else { return }
-        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
-        let textW = TextDraw.width(text, font: font)
-        let width = textW + 28
-        let rect = CGRect(x: x, y: WidgetMetrics.pillY, width: width, height: WidgetMetrics.pillH)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-        NSColor.black.withAlphaComponent(0.34).setFill()
-        path.fill()
-        accent.withAlphaComponent(0.95).setStroke()
-        path.lineWidth = 1.2
-        if kind == .dashed {
-            var dashes: [CGFloat] = [3, 2.5]
-            path.setLineDash(&dashes, count: 2, phase: 0)
-        }
-        path.stroke()
-
-        let markX = rect.minX + 8
-        let markY = rect.midY
-        switch kind {
-        case .solid:
-            accent.setFill()
-            NSBezierPath(ovalIn: CGRect(x: markX, y: markY - 3.5, width: 7, height: 7)).fill()
-        case .dashed:
-            accent.setStroke()
-            let hole = NSBezierPath(ovalIn: CGRect(x: markX, y: markY - 3.2, width: 6.4, height: 6.4))
-            hole.lineWidth = 1.4
-            hole.stroke()
-        case .check:
-            let check = NSBezierPath()
-            check.move(to: CGPoint(x: markX, y: markY - 0.5))
-            check.line(to: CGPoint(x: markX + 2.6, y: markY + 3))
-            check.line(to: CGPoint(x: markX + 8, y: markY - 3.5))
-            check.lineWidth = 1.8
-            check.lineCapStyle = .round
-            check.lineJoinStyle = .round
-            accent.setStroke()
-            check.stroke()
-        }
-        let baseline = rect.midY + (font.ascender + font.descender) / 2
-        TextDraw.string(
-            text,
-            baselineLeft: CGPoint(x: rect.minX + 18, y: baseline),
-            font: font,
-            stroke: 1.1
         )
     }
 

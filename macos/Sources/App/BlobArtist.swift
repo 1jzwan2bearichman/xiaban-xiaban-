@@ -10,7 +10,6 @@ struct BlobPose {
     }
 
     var tilt: CGFloat
-    var breath: CGFloat
     var squashX: CGFloat
     var squashY: CGFloat
     var hop: CGFloat
@@ -20,11 +19,10 @@ struct BlobPose {
     var ringRadius: CGFloat?
     var ringAlpha: CGFloat
     var showZzz: Bool
-    var highlightAngle: CGFloat
 }
 
 enum WidgetMetrics {
-    static let size = NSSize(width: 512, height: 176)
+    static let size = NSSize(width: 440, height: 176)
     static let blob = CGPoint(x: 86, y: 90)
     static let blobRadius: CGFloat = 62
     static let hitRadius: CGFloat = 70
@@ -87,39 +85,18 @@ enum BlobArtist {
         ctx.saveGState()
         ctx.translateBy(x: center.x + pose.shakeX, y: center.y - pose.hop)
         ctx.rotate(by: pose.tilt * .pi / 180)
-        ctx.scaleBy(x: pose.breath * pose.squashX, y: pose.breath * pose.squashY)
+        ctx.scaleBy(x: pose.squashX, y: pose.squashY)
 
         let radius = WidgetMetrics.blobRadius
         let body = NSBezierPath(ovalIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
-        NSColor.white.withAlphaComponent(0.22).setStroke()
-        let glow = NSBezierPath(ovalIn: CGRect(x: -radius - 2, y: -radius - 2, width: (radius + 2) * 2, height: (radius + 2) * 2))
-        glow.lineWidth = 7
-        glow.stroke()
         NSColor(hex: 0x0A0A0A).setFill()
         body.fill()
-        NSColor.white.withAlphaComponent(0.55).setStroke()
-        body.lineWidth = 1.5
-        body.stroke()
-
-        drawHighlight(angle: pose.highlightAngle, radius: radius)
         drawEyes(pose.eye, open: pose.eyeOpen)
         ctx.restoreGState()
 
         if pose.showZzz {
             drawZzz(around: CGPoint(x: center.x + pose.shakeX, y: center.y - pose.hop), time: time)
         }
-    }
-
-    private static func drawHighlight(angle: CGFloat, radius: CGFloat) {
-        let orbit = radius * 0.42
-        let x = cos(angle) * orbit
-        let y = sin(angle) * orbit - radius * 0.08
-        let spot = NSBezierPath(ovalIn: CGRect(x: x - 11, y: y - 7, width: 22, height: 14))
-        NSColor.white.withAlphaComponent(0.16).setFill()
-        spot.fill()
-        let core = NSBezierPath(ovalIn: CGRect(x: x - 5, y: y - 3, width: 10, height: 6))
-        NSColor.white.withAlphaComponent(0.28).setFill()
-        core.fill()
     }
 
     private static func drawEyes(_ eye: BlobPose.Eye, open: CGFloat) {
