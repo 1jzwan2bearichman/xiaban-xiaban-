@@ -26,9 +26,12 @@ final class WidgetView: NSView {
         return dx * dx + dy * dy <= WidgetMetrics.hitRadius * WidgetMetrics.hitRadius
     }
 
+    private var downLocal: NSPoint?
+
     override func hitTest(_ point: NSPoint) -> NSView? {
+        // The whole card is the drag handle. Clock-in stays on the blob, decided in mouseUp.
         let local = convert(point, from: superview)
-        return blobContains(local) ? self : nil
+        return bounds.contains(local) ? self : nil
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -36,6 +39,7 @@ final class WidgetView: NSView {
     override func mouseDown(with event: NSEvent) {
         dragScreen = NSEvent.mouseLocation
         frameOrigin = window?.frame.origin
+        downLocal = convert(event.locationInWindow, from: nil)
         dragged = false
     }
 
@@ -51,15 +55,18 @@ final class WidgetView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if dragged, let origin = window?.frame.origin {
+        let wasDrag = dragged
+        let onBlob = downLocal.map(blobContains) ?? false
+        dragScreen = nil
+        frameOrigin = nil
+        downLocal = nil
+        dragged = false
+        if wasDrag, let origin = window?.frame.origin {
             onMoved?(origin)
-        } else {
+        } else if onBlob {
             session?.tap(now: Date())
             needsDisplay = true
         }
-        dragScreen = nil
-        frameOrigin = nil
-        dragged = false
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -347,7 +354,10 @@ enum WidgetWindow {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
+        // Borderless: AppKit's own window drag never starts. mouseDragged moves the frame.
+        // isMovableByWindowBackground would also drag a click and steal the blob's clock-in tap.
         panel.isMovable = false
+        panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
         panel.animationBehavior = .none

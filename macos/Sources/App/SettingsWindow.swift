@@ -16,7 +16,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let workHourField = NSTextField()
     private let workMinuteField = NSTextField()
     private let salaryField = NSTextField()
-    private let salaryUnitLabel = NSTextField(labelWithString: "元")
     private let dailyLabel = NSTextField(labelWithString: "")
     private let currencyPopup = NSPopUpButton()
     private let stylePopup = NSPopUpButton()
@@ -35,7 +34,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         super.init()
         window.title = "设置"
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 520, height: 640))
+        window.setContentSize(NSSize(width: 520, height: 600))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -88,12 +87,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         salaryField.action = #selector(valuesChanged(_:))
         salaryField.translatesAutoresizingMaskIntoConstraints = false
         salaryField.widthAnchor.constraint(equalToConstant: 120).isActive = true
-        salaryUnitLabel.font = NSFont.systemFont(ofSize: 13)
-        let salaryRow = row(title: "月薪", controls: [salaryField, salaryUnitLabel])
         currencyPopup.addItems(withTitles: Currency.allCases.map(\.menuTitle))
         currencyPopup.target = self
         currencyPopup.action = #selector(currencyChanged)
-        let currencyRow = row(title: "币种", controls: [currencyPopup])
+        let salaryRow = row(title: "月薪", controls: [salaryField, currencyPopup])
         dailyLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         stylePopup.addItems(withTitles: ["距离下班多久", "已上班多久", "今日已赚多少"])
         stylePopup.target = self
@@ -129,7 +126,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            startRow, offRow, workRow, currencyRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -325,7 +322,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             quota: schedule.workSeconds,
             monthlyCents: schedule.monthlySalaryCents
         )
-        salaryUnitLabel.stringValue = schedule.currency.unit
         dailyLabel.stringValue = "日薪 \(schedule.currency.symbol)\(ClockFormat.yuanText(daily))（月薪 ÷ 21.75）"
     }
 

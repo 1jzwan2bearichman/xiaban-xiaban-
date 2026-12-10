@@ -54,15 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lastLogic = now
             session.tick(now: now)
             status.refresh()
-            updateClickThrough()
         }
         let visible = panel.occlusionState.contains(.visible)
         let timerInterval = frameTimer?.timeInterval ?? 0
         if !visible {
-            // Covered by other windows: wake about twice a second, don't redraw.
+            // Covered by other windows: wake about twice a second, don't redraw, don't take clicks.
+            if let view = panel.contentView as? WidgetView, !view.isInteracting, !panel.ignoresMouseEvents {
+                panel.ignoresMouseEvents = true
+            }
             if timerInterval < 0.4 { startFrameTimer(interval: 0.5) }
             return
         }
+        updateClickThrough()
         if timerInterval > 0.2 {
             startFrameTimer()
             return
@@ -105,23 +108,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
-    /// Clicks pass through the transparent part of the widget. Polling
-    /// `NSEvent.mouseLocation` does not need Accessibility.
+    /// The panel only accepts clicks while the pointer is over the card, so the
+    /// desktop and other windows stay clickable. A drag keeps events until mouseUp,
+    /// even after the pointer leaves the card. Polling `NSEvent.mouseLocation`
+    /// does not need Accessibility. Called on the existing visible-widget frame,
+    /// not on its own timer.
     private func updateClickThrough() {
         guard let view = panel.contentView as? WidgetView else { return }
         if view.isInteracting {
-            panel.ignoresMouseEvents = false
+            if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
             return
         }
-        let mouse = NSEvent.mouseLocation
-        guard panel.frame.contains(mouse) else {
-            if !panel.ignoresMouseEvents { panel.ignoresMouseEvents = true }
-            return
-        }
-        let local = view.convert(panel.convertPoint(fromScreen: mouse), from: nil)
-        let accept = view.blobContains(local)
-        if panel.ignoresMouseEvents == accept {
-            panel.ignoresMouseEvents = !accept
+        let inside = panel.frame.contains(NSEvent.mouseLocation)
+        if panel.ignoresMouseEvents == inside {
+            panel.ignoresMouseEvents = !inside
         }
     }
 
