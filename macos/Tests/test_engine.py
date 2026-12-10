@@ -243,6 +243,9 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(earned_cents(120, quota, 0), 0)
         self.assertEqual(earned_cents(120, quota, monthly), 417)
         self.assertEqual(earned_line(120, quota, monthly), "今日已赚 ¥4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "$"), "今日已赚 $4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "€"), "今日已赚 €4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "£"), "今日已赚 £4.17")
         self.assertEqual(earned_cents(quota, quota, monthly), 100000)
         self.assertEqual(earned_line(0, quota, monthly), "今日已赚 ¥0.00")
         # Lunch is not in the counted minutes, so a full default day is exactly one daily salary.

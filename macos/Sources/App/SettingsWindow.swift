@@ -12,7 +12,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let workHourField = NSTextField()
     private let workMinuteField = NSTextField()
     private let salaryField = NSTextField()
+    private let salaryUnitLabel = NSTextField(labelWithString: "元")
     private let dailyLabel = NSTextField(labelWithString: "")
+    private let currencyPopup = NSPopUpButton()
     private let stylePopup = NSPopUpButton()
     private let startLabel = NSTextField(labelWithString: "")
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
@@ -30,7 +32,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         super.init()
         window.title = "设置"
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 480, height: 560))
+        window.setContentSize(NSSize(width: 520, height: 600))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -75,7 +77,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         salaryField.action = #selector(valuesChanged(_:))
         salaryField.translatesAutoresizingMaskIntoConstraints = false
         salaryField.widthAnchor.constraint(equalToConstant: 120).isActive = true
-        let salaryRow = row(title: "月薪", controls: [salaryField, label("元")])
+        salaryUnitLabel.font = NSFont.systemFont(ofSize: 13)
+        let salaryRow = row(title: "月薪", controls: [salaryField, salaryUnitLabel])
+        currencyPopup.addItems(withTitles: Currency.allCases.map(\.menuTitle))
+        currencyPopup.target = self
+        currencyPopup.action = #selector(currencyChanged)
+        let currencyRow = row(title: "币种", controls: [currencyPopup])
         dailyLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         stylePopup.addItems(withTitles: ["距离下班多久", "已上班多久", "今日已赚多少"])
         stylePopup.target = self
@@ -112,7 +119,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            offRow, workRow, salaryRow, dailyLabel, styleRow, startLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            offRow, workRow, currencyRow, salaryRow, dailyLabel, styleRow, startLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -179,6 +186,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         workMinute.integerValue = (schedule.workSeconds % 3600) / 60
         syncFieldsFromSteppers()
         salaryField.stringValue = salaryText(schedule.monthlySalaryCents)
+        if let index = Currency.allCases.firstIndex(of: schedule.currency) {
+            currencyPopup.selectItem(at: index)
+        }
         switch schedule.statusBarStyle {
         case .worked: stylePopup.selectItem(at: 1)
         case .earned: stylePopup.selectItem(at: 2)
@@ -221,6 +231,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             offMinute: offMinute.integerValue,
             workSeconds: workSeconds,
             monthlySalaryCents: salary,
+            currency: selectedCurrency(),
             statusBarStyle: session.schedule.statusBarStyle
         )
         if candidate.isValid {
@@ -255,13 +266,23 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
             quota: schedule.workSeconds,
             monthlyCents: schedule.monthlySalaryCents
         )
-        dailyLabel.stringValue = "日薪 ¥\(ClockFormat.yuanText(daily))（月薪 ÷ 21.75）"
+        salaryUnitLabel.stringValue = schedule.currency.unit
+        dailyLabel.stringValue = "日薪 \(schedule.currency.symbol)\(ClockFormat.yuanText(daily))（月薪 ÷ 21.75）"
+    }
+
+    private func selectedCurrency() -> Currency {
+        let index = currencyPopup.indexOfSelectedItem
+        guard Currency.allCases.indices.contains(index) else { return .cny }
+        return Currency.allCases[index]
     }
 
     private func salaryCents(from text: String) -> Int? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
             .replacingOccurrences(of: ",", with: "")
             .replacingOccurrences(of: "¥", with: "")
+            .replacingOccurrences(of: "$", with: "")
+            .replacingOccurrences(of: "€", with: "")
+            .replacingOccurrences(of: "£", with: "")
             .replacingOccurrences(of: "元", with: "")
         if trimmed.isEmpty { return 0 }
         guard let yuan = Double(trimmed), yuan >= 0, yuan <= 10_000_000 else { return nil }
@@ -272,6 +293,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if cents <= 0 { return "" }
         if cents % 100 == 0 { return "\(cents / 100)" }
         return ClockFormat.yuanText(cents)
+    }
+
+    @objc private func currencyChanged() {
+        var schedule = session.schedule
+        let currency = selectedCurrency()
+        guard schedule.currency != currency else { return }
+        schedule.currency = currency
+        session.updateSchedule(schedule)
+        refreshStartLabel(schedule)
     }
 
     @objc private func styleChanged() {

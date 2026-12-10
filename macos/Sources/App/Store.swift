@@ -5,6 +5,7 @@ struct PersistedState: Codable {
     var offMinute: Int
     var workSeconds: Int
     var monthlySalaryCents: Int
+    var currency: String
     var statusBarStyle: String
     var day: String?
     var clockIn: Int?
@@ -16,24 +17,26 @@ struct PersistedState: Codable {
     var originY: Double?
 
     static let empty = PersistedState(
-        offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0, statusBarStyle: StatusBarStyle.untilOff.rawValue,
+        offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
+        currency: Currency.cny.rawValue, statusBarStyle: StatusBarStyle.untilOff.rawValue,
         day: nil, clockIn: nil, clockOut: nil, makeup: false,
         announcedDay: nil, announcedStage: nil, originX: nil, originY: nil
     )
 
     private enum CodingKeys: String, CodingKey {
-        case offHour, offMinute, workSeconds, monthlySalaryCents, statusBarStyle
+        case offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
         case day, clockIn, clockOut, makeup
         case announcedDay, announcedStage, originX, originY
     }
 
-    init(offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, statusBarStyle: String,
+    init(offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
          day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
          announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?) {
         self.offHour = offHour
         self.offMinute = offMinute
         self.workSeconds = workSeconds
         self.monthlySalaryCents = monthlySalaryCents
+        self.currency = currency
         self.statusBarStyle = statusBarStyle
         self.day = day
         self.clockIn = clockIn
@@ -52,6 +55,7 @@ struct PersistedState: Codable {
         workSeconds = try c.decode(Int.self, forKey: .workSeconds)
         // Older saves have no salary. Missing means the user has not entered one.
         monthlySalaryCents = try c.decodeIfPresent(Int.self, forKey: .monthlySalaryCents) ?? 0
+        currency = try c.decodeIfPresent(String.self, forKey: .currency) ?? Currency.cny.rawValue
         statusBarStyle = try c.decodeIfPresent(String.self, forKey: .statusBarStyle) ?? StatusBarStyle.untilOff.rawValue
         day = try c.decodeIfPresent(String.self, forKey: .day)
         clockIn = try c.decodeIfPresent(Int.self, forKey: .clockIn)
@@ -94,11 +98,13 @@ final class AppStore {
             offMinute: state.offMinute,
             workSeconds: state.workSeconds,
             monthlySalaryCents: max(0, state.monthlySalaryCents),
+            currency: Currency(rawValue: state.currency) ?? .cny,
             statusBarStyle: StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
         )
         if !candidate.isValid {
             candidate = .default
             candidate.monthlySalaryCents = max(0, state.monthlySalaryCents)
+            candidate.currency = Currency(rawValue: state.currency) ?? .cny
             candidate.statusBarStyle = StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
         }
         return candidate
@@ -117,6 +123,7 @@ final class AppStore {
         state.offMinute = schedule.offMinute
         state.workSeconds = schedule.workSeconds
         state.monthlySalaryCents = max(0, schedule.monthlySalaryCents)
+        state.currency = schedule.currency.rawValue
         state.statusBarStyle = schedule.statusBarStyle.rawValue
         state.day = record.day.storage
         state.clockIn = record.clockIn

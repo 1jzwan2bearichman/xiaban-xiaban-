@@ -87,8 +87,8 @@ def yuan_text(cents):
     return f"{sign}{absolute // 100}.{absolute % 100:02d}"
 
 
-def earned_line(worked, quota, monthly_cents):
-    return f"今日已赚 ¥{yuan_text(earned_cents(worked, quota, monthly_cents))}"
+def earned_line(worked, quota, monthly_cents, symbol="¥"):
+    return f"今日已赚 {symbol}{yuan_text(earned_cents(worked, quota, monthly_cents))}"
 
 
 def amount(seconds):

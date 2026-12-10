@@ -55,6 +55,52 @@ struct DayKey: Equatable, Codable, Hashable {
     }
 }
 
+/// Display currency. The amount the user types is already in this currency; nothing is converted.
+enum Currency: String, Codable, Equatable, CaseIterable {
+    case cny
+    case usd
+    case eur
+    case gbp
+
+    var code: String {
+        switch self {
+        case .cny: return "CNY"
+        case .usd: return "USD"
+        case .eur: return "EUR"
+        case .gbp: return "GBP"
+        }
+    }
+
+    /// Symbol used next to amounts. CNY and a generic yen sign share ¥, so menus also show the name and code.
+    var symbol: String {
+        switch self {
+        case .cny: return "¥"
+        case .usd: return "$"
+        case .eur: return "€"
+        case .gbp: return "£"
+        }
+    }
+
+    /// Unit after the monthly-salary field.
+    var unit: String {
+        switch self {
+        case .cny: return "元"
+        case .usd: return "$"
+        case .eur: return "€"
+        case .gbp: return "£"
+        }
+    }
+
+    var menuTitle: String {
+        switch self {
+        case .cny: return "人民币 CNY ¥"
+        case .usd: return "美元 USD $"
+        case .eur: return "欧元 EUR €"
+        case .gbp: return "英镑 GBP £"
+        }
+    }
+}
+
 /// What the menu bar shows. Numbers only; the labels live in Settings.
 enum StatusBarStyle: String, Codable, Equatable {
     case untilOff
@@ -67,8 +113,9 @@ struct Schedule: Equatable, Codable {
     var offHour: Int
     var offMinute: Int
     var workSeconds: Int
-    /// Monthly pay in fen (1/100 yuan). 0 means the user has not entered a salary.
+    /// Monthly pay in minor units (1/100 of the selected currency). 0 means unset.
     var monthlySalaryCents: Int = 0
+    var currency: Currency = .cny
     var statusBarStyle: StatusBarStyle = .untilOff
 
     static let lunchStart = 12 * 3600
@@ -235,9 +282,9 @@ enum ClockFormat {
         return String(format: "%@%d.%02d", sign, absolute / 100, absolute % 100)
     }
 
-    static func earnedLine(worked: Int, quota: Int, monthlyCents: Int) -> String {
+    static func earnedLine(worked: Int, quota: Int, monthlyCents: Int, currency: Currency = .cny) -> String {
         let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
-        return "今日已赚 ¥\(yuanText(cents))"
+        return "今日已赚 \(currency.symbol)\(yuanText(cents))"
     }
 
     static func amount(_ seconds: Int) -> String {

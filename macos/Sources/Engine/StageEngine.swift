@@ -122,7 +122,8 @@ enum StageEngine {
             earnedLine: ClockFormat.earnedLine(
                 worked: record.clockIn == nil ? 0 : worked,
                 quota: schedule.workSeconds,
-                monthlyCents: schedule.monthlySalaryCents
+                monthlyCents: schedule.monthlySalaryCents,
+                currency: schedule.currency
             ),
             pill: pill,
             weekendTitle: nil
