@@ -9,7 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        // Regular app so Finder and the Dock use AppIcon.icns instead of the generic icon.
+        NSApp.setActivationPolicy(.regular)
+        applyAppIcon()
+        installMainMenu()
         let store = AppStore()
         let catalog = loadCatalog()
         session = Session(store: store, catalog: catalog)
@@ -29,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.timer = timer
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        panel?.orderFrontRegardless()
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         if let activity {
             ProcessInfo.processInfo.endActivity(activity)
@@ -39,6 +47,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         session.tick(now: Date())
         panel.contentView?.needsDisplay = true
         status.refresh()
+    }
+
+    private func applyAppIcon() {
+        guard let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+              let image = NSImage(contentsOf: url) else { return }
+        NSApp.applicationIconImage = image
+    }
+
+    private func installMainMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        let settingsItem = appMenu.addItem(
+            withTitle: "打开设置…",
+            action: #selector(showSettings),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        appMenu.addItem(.separator())
+        let quit = appMenu.addItem(
+            withTitle: "退出下班倒计时",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        quit.target = NSApp
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+        NSApp.mainMenu = main
+    }
+
+    @objc private func showSettings() {
+        settings?.show()
     }
 
     private func loadCatalog() -> CopyCatalog {

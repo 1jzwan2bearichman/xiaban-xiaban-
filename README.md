@@ -28,7 +28,7 @@ bash macos/scripts/build-app.sh
 
 ## 图标
 
-软件图标的画面还在另画，接入位置是 `macos/Resources/AppIcon.icns`（见 `macos/Resources/ICONS.md`）。菜单栏状态项由程序绘制：团子在左，离下班还有多久的数字在右。
+软件图标是方案 A 的暖米白底，在 `macos/Resources/AppIcon.icns`。Finder 和程序坞都用这张图。菜单栏状态项仍由程序绘制：团子在左，离下班还有多久的数字在右。
 
 ## 规则测试
 

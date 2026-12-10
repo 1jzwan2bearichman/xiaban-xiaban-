@@ -98,9 +98,11 @@ rm -rf "$TMP"
 cp "$MACOS/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/copy/copy.json" "$APP/Contents/Resources/copy.json"
 cp "$MACOS/Resources/ICONS.md" "$APP/Contents/Resources/ICONS.md"
-if [[ -f "$MACOS/Resources/AppIcon.icns" ]]; then
-  cp "$MACOS/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+if [[ ! -f "$MACOS/Resources/AppIcon.icns" ]]; then
+  echo "缺少 macos/Resources/AppIcon.icns，Finder 和程序坞会退回系统默认图标。" >&2
+  exit 1
 fi
+cp "$MACOS/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
 # Ad-hoc signature so a locally built app can open. This does not disable Gatekeeper.
 codesign --force --sign - --identifier "com.xiaban.xiaban" "$APP"
