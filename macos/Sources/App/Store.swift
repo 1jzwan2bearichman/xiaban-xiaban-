@@ -1,6 +1,8 @@
 import Foundation
 
 struct PersistedState: Codable {
+    var startHour: Int?
+    var startMinute: Int?
     var offHour: Int
     var offMinute: Int
     var workSeconds: Int
@@ -17,21 +19,23 @@ struct PersistedState: Codable {
     var originY: Double?
 
     static let empty = PersistedState(
-        offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
+        startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
         currency: Currency.cny.rawValue, statusBarStyle: StatusBarStyle.untilOff.rawValue,
         day: nil, clockIn: nil, clockOut: nil, makeup: false,
         announcedDay: nil, announcedStage: nil, originX: nil, originY: nil
     )
 
     private enum CodingKeys: String, CodingKey {
-        case offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
+        case startHour, startMinute, offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
         case day, clockIn, clockOut, makeup
         case announcedDay, announcedStage, originX, originY
     }
 
-    init(offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
+    init(startHour: Int?, startMinute: Int?, offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
          day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
          announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?) {
+        self.startHour = startHour
+        self.startMinute = startMinute
         self.offHour = offHour
         self.offMinute = offMinute
         self.workSeconds = workSeconds
@@ -50,6 +54,8 @@ struct PersistedState: Codable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        startHour = try c.decodeIfPresent(Int.self, forKey: .startHour)
+        startMinute = try c.decodeIfPresent(Int.self, forKey: .startMinute)
         offHour = try c.decode(Int.self, forKey: .offHour)
         offMinute = try c.decode(Int.self, forKey: .offMinute)
         workSeconds = try c.decode(Int.self, forKey: .workSeconds)
@@ -94,6 +100,8 @@ final class AppStore {
 
     var schedule: Schedule {
         var candidate = Schedule(
+            startHour: state.startHour,
+            startMinute: state.startMinute,
             offHour: state.offHour,
             offMinute: state.offMinute,
             workSeconds: state.workSeconds,
@@ -102,10 +110,13 @@ final class AppStore {
             statusBarStyle: StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
         )
         if !candidate.isValid {
+            let salary = max(0, state.monthlySalaryCents)
+            let currency = Currency(rawValue: state.currency) ?? .cny
+            let style = StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
             candidate = .default
-            candidate.monthlySalaryCents = max(0, state.monthlySalaryCents)
-            candidate.currency = Currency(rawValue: state.currency) ?? .cny
-            candidate.statusBarStyle = StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
+            candidate.monthlySalaryCents = salary
+            candidate.currency = currency
+            candidate.statusBarStyle = style
         }
         return candidate
     }
@@ -119,6 +130,8 @@ final class AppStore {
     }
 
     func save(schedule: Schedule, record: DayRecord, announcedDay: String?, announcedStage: Stage?, origin: (x: Double, y: Double)?) {
+        state.startHour = schedule.startHour
+        state.startMinute = schedule.startMinute
         state.offHour = schedule.offHour
         state.offMinute = schedule.offMinute
         state.workSeconds = schedule.workSeconds

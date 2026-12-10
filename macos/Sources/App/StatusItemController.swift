@@ -13,13 +13,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     init(session: Session, onSettings: @escaping () -> Void) {
         self.session = session
         self.onSettings = onSettings
-        // Length follows the digit image, in points. A fixed slot smaller than the
-        // image is what clipped the icon and made macOS show an overflow chevron.
+        // Variable width follows the title. A fixed width shorter than the
+        // digits, or a bitmap taller than the bar, is what cropped them.
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         if let button = item.button {
-            button.imagePosition = .imageOnly
-            button.imageScaling = .scaleProportionallyDown
+            button.image = nil
+            button.imagePosition = .noImage
+            button.font = MenuBarDigits.font
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -75,11 +76,14 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private func applyClock(_ clock: String) {
         shownClock = clock
-        let image = MenuBarDigits.image(clock)
-        item.button?.image = image
-        let width = image.size.width
-        if abs(item.length - width) > 0.5 {
-            item.length = width
+        if item.length != NSStatusItem.variableLength {
+            item.length = NSStatusItem.variableLength
+        }
+        if let button = item.button {
+            button.image = nil
+            button.imagePosition = .noImage
+            button.font = MenuBarDigits.font
+            button.title = clock
         }
         let label: String
         switch session.schedule.statusBarStyle {

@@ -108,8 +108,19 @@ enum StatusBarStyle: String, Codable, Equatable {
     case earned
 }
 
-/// Clock-out time and the daily work quota. Lunch and workdays stay fixed.
+/// Which of the three linked clocks the user just edited.
+enum ScheduleEdit: Equatable {
+    case start
+    case off
+    case work
+}
+
+/// Start, clock-out, and the daily quota. Lunch and workdays stay fixed.
+/// The three clocks stay in agreement: counted time from start to clock-out, minus lunch, is the quota.
 struct Schedule: Equatable, Codable {
+    /// Nil on saves from before start was editable. Those still derive the start from clock-out and the quota.
+    var startHour: Int? = nil
+    var startMinute: Int? = nil
     var offHour: Int
     var offMinute: Int
     var workSeconds: Int
@@ -124,18 +135,27 @@ struct Schedule: Equatable, Codable {
     static let minimumWork = 30 * 60
     static let maximumWork = 16 * 3600
 
-    static let `default` = Schedule(offHour: 18, offMinute: 30, workSeconds: 8 * 3600)
+    static let `default` = Schedule(startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600)
 
     var offSeconds: Int { offHour * 3600 + offMinute * 60 }
 
     var offText: String { String(format: "%02d:%02d", offHour, offMinute) }
 
+    var explicitStart: Int? {
+        guard let startHour, let startMinute else { return nil }
+        guard (0..<24).contains(startHour), (0..<60).contains(startMinute) else { return nil }
+        return startHour * 3600 + startMinute * 60
+    }
+
     func isWorkday(_ weekday: Int) -> Bool { Self.workdays.contains(weekday) }
 
-    /// Start of day implied by clock-out and the quota, with lunch inside that span removed.
-    /// Default 18:30 and 8 hours resolves to 09:30. Nil when the start would fall before midnight.
+    /// The start the user set, or, for an older save, the start implied by clock-out and the quota.
+    /// Default 18:30 and 8 hours is 09:30. Nil when that start does not fall on the same day.
     var nominalStart: Int? {
-        WorkMath.nominalStart(
+        if let start = explicitStart {
+            return start < offSeconds ? start : nil
+        }
+        return WorkMath.nominalStart(
             off: offSeconds,
             work: workSeconds,
             lunchStart: Self.lunchStart,
@@ -146,8 +166,43 @@ struct Schedule: Equatable, Codable {
     var isValid: Bool {
         guard (0..<24).contains(offHour), (0..<60).contains(offMinute) else { return false }
         guard workSeconds >= Self.minimumWork, workSeconds <= Self.maximumWork else { return false }
-        guard let start = nominalStart else { return false }
-        return start >= 0 && start < offSeconds
+        guard let start = nominalStart, start >= 0, start < offSeconds else { return false }
+        if explicitStart != nil {
+            let counted = WorkMath.worked(
+                from: start, to: offSeconds, lunchStart: Self.lunchStart, lunchEnd: Self.lunchEnd
+            )
+            guard counted == workSeconds else { return false }
+        }
+        return true
+    }
+
+    /// Keep start, clock-out, and the quota as one fact. Editing start or clock-out recomputes the quota
+    /// (lunch removed). Editing the quota keeps the start and moves clock-out. Nil when the result
+    /// leaves the day or the quota limits.
+    func applying(start: Int, off: Int, work: Int, edited: ScheduleEdit) -> Schedule? {
+        let resolved: (Int, Int, Int)
+        switch edited {
+        case .start, .off:
+            guard start < off else { return nil }
+            let counted = WorkMath.worked(
+                from: start, to: off, lunchStart: Self.lunchStart, lunchEnd: Self.lunchEnd
+            )
+            guard (Self.minimumWork...Self.maximumWork).contains(counted) else { return nil }
+            resolved = (start, off, counted)
+        case .work:
+            guard (Self.minimumWork...Self.maximumWork).contains(work) else { return nil }
+            guard let off = WorkMath.clockOut(
+                start: start, work: work, lunchStart: Self.lunchStart, lunchEnd: Self.lunchEnd
+            ) else { return nil }
+            resolved = (start, off, work)
+        }
+        var copy = self
+        copy.startHour = resolved.0 / 3600
+        copy.startMinute = (resolved.0 % 3600) / 60
+        copy.offHour = resolved.1 / 3600
+        copy.offMinute = (resolved.1 % 3600) / 60
+        copy.workSeconds = resolved.2
+        return copy.isValid ? copy : nil
     }
 }
 

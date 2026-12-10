@@ -7,6 +7,7 @@ from engine_ref import (
     LUNCH_START,
     Schedule,
     clock,
+    clock_out,
     earned_cents,
     earned_line,
     menu_bar_countdown,
@@ -250,6 +251,16 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(earned_line(0, quota, monthly), "今日已赚 ¥0.00")
         # Lunch is not in the counted minutes, so a full default day is exactly one daily salary.
         self.assertEqual(worked(clock("09:30"), clock("18:30")), quota)
+
+    def test_start_clock_out_and_quota_stay_in_agreement(self):
+        # Moving the start keeps 18:30 and drops the counted day to 7.5 hours.
+        self.assertEqual(worked(clock("10:00"), clock("18:30")), clock("7:30"))
+        # Asking for 8 hours from 10:00 pushes clock-out to 19:00. Lunch is still removed.
+        self.assertEqual(clock_out(clock("10:00"), clock("8:00")), clock("19:00"))
+        # Moving clock-out to 17:00 keeps 09:30 and leaves 6.5 counted hours.
+        self.assertEqual(worked(clock("09:30"), clock("17:00")), clock("6:30"))
+        self.assertIsNone(clock_out(clock("20:00"), clock("8:00")))
+        self.assertEqual(clock_out(clock("09:30"), clock("8:00")), clock("18:30"))
 
     def test_menu_bar_countdown_is_hours_and_minutes_until_clock_out(self):
         self.assertEqual(menu_bar_countdown(clock("16:15"), clock("18:30")), "02:15")

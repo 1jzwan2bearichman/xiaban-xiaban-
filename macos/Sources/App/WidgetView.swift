@@ -262,7 +262,7 @@ final class WidgetView: NSView {
         phraseFont: NSFont,
         maxWidth: CGFloat
     ) {
-        let dotRect = CGRect(x: labelX - 12, y: 22.5, width: 7, height: 7)
+        let dotRect = CGRect(x: labelX - 12, y: WidgetMetrics.labelBaseline - 9, width: 6, height: 6)
         NSColor(hex: 0x000000, alpha: 0.25).setFill()
         NSBezierPath(ovalIn: dotRect.insetBy(dx: -1, dy: -1)).fill()
         dot.setFill()

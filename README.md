@@ -1,8 +1,8 @@
 # 下班倒计时
 
-Mac 桌面常驻的下班倒计时。黑色团子陪你等下班，背景是透明的。下班时间和每天的工作时长可以自己设，默认 18:30、8 小时。
+Mac 桌面常驻的下班倒计时。黑色团子陪你等下班，背景是透明的。上班时间、下班时间和每天的工作时长可以自己设，默认上班 09:30、下班 18:30、8 小时。
 
-A Mac desktop countdown to the end of the workday. A black blob keeps you company on a transparent background. Clock-out time and daily hours are editable; the defaults are 18:30 and 8 hours.
+A Mac desktop countdown to the end of the workday. A black blob keeps you company on a transparent background. Start, clock-out, and daily hours are editable; the defaults are 09:30, 18:30, and 8 hours.
 
 ## 现在有什么
 

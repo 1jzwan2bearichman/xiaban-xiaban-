@@ -22,22 +22,22 @@ struct BlobPose {
 }
 
 enum WidgetMetrics {
-    static let size = NSSize(width: 440, height: 176)
-    static let blob = CGPoint(x: 86, y: 90)
-    static let blobRadius: CGFloat = 62
-    static let hitRadius: CGFloat = 70
-    static let leftValueX: CGFloat = 172
-    static let leftLabelX: CGFloat = 184
-    static let rightValueX: CGFloat = 340
-    static let rightLabelX: CGFloat = 352
-    static let labelBaseline: CGFloat = 30
+    /// Compact card. The blob sits in the top-left, about the size of a chat avatar.
+    /// The countdown is to its right, not centered against a large circle.
+    static let size = NSSize(width: 420, height: 146)
+    static let blobRadius: CGFloat = 16
+    static let blob = CGPoint(x: 32, y: 40)
+    static let hitRadius: CGFloat = 26
+    /// Eyes and the body were drawn for a 62 pt radius. Drawing scales down to `blobRadius`.
+    static let designRadius: CGFloat = 62
+    static let leftValueX: CGFloat = 68
+    static let leftLabelX: CGFloat = 80
+    static let labelBaseline: CGFloat = 32
     static let timeBaseline: CGFloat = 70
     static let phraseBaseline: CGFloat = 66
-    static let workedBaseline: CGFloat = 127
-    static let copyBaseline: CGFloat = 158
-    static let pillY: CGFloat = 112
-    static let pillH: CGFloat = 20
-    static let weekendBaseline: CGFloat = 64
+    static let workedBaseline: CGFloat = 108
+    static let copyBaseline: CGFloat = 134
+    static let weekendBaseline: CGFloat = 58
 }
 
 enum Palette {
@@ -72,22 +72,24 @@ extension NSColor {
 
 enum BlobArtist {
     static func draw(center: CGPoint, pose: BlobPose, time: TimeInterval) {
+        let scale = WidgetMetrics.blobRadius / WidgetMetrics.designRadius
         if let radius = pose.ringRadius {
+            let shown = radius * scale
             let ring = NSBezierPath(ovalIn: CGRect(
-                x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2
+                x: center.x - shown, y: center.y - shown, width: shown * 2, height: shown * 2
             ))
             NSColor.white.withAlphaComponent(pose.ringAlpha).setStroke()
-            ring.lineWidth = 2.4
+            ring.lineWidth = 1.4
             ring.stroke()
         }
 
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
-        ctx.translateBy(x: center.x + pose.shakeX, y: center.y - pose.hop)
+        ctx.translateBy(x: center.x + pose.shakeX * scale, y: center.y - pose.hop * scale)
         ctx.rotate(by: pose.tilt * .pi / 180)
-        ctx.scaleBy(x: pose.squashX, y: pose.squashY)
+        ctx.scaleBy(x: pose.squashX * scale, y: pose.squashY * scale)
 
-        let radius = WidgetMetrics.blobRadius
+        let radius = WidgetMetrics.designRadius
         let body = NSBezierPath(ovalIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2))
         NSColor(hex: 0x0A0A0A).setFill()
         body.fill()
@@ -95,7 +97,7 @@ enum BlobArtist {
         ctx.restoreGState()
 
         if pose.showZzz {
-            drawZzz(around: CGPoint(x: center.x + pose.shakeX, y: center.y - pose.hop), time: time)
+            drawZzz(around: CGPoint(x: center.x + pose.shakeX * scale, y: center.y - pose.hop * scale), time: time)
         }
     }
 
@@ -167,13 +169,14 @@ enum BlobArtist {
     }
 
     private static func drawZzz(around center: CGPoint, time: TimeInterval) {
-        let font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        let font = NSFont.systemFont(ofSize: 11, weight: .bold)
+        let radius = WidgetMetrics.blobRadius
         for i in 0..<3 {
             let phase = (time * 0.42 + Double(i) * 0.28).truncatingRemainder(dividingBy: 1)
             let alpha = sin(phase * .pi)
-            let size = 13 + CGFloat(i) * 5
-            let x = center.x + 28 + CGFloat(i) * 12 + CGFloat(phase) * 6
-            let y = center.y - 44 - CGFloat(phase) * 12 - CGFloat(i) * 4
+            let size = 8 + CGFloat(i) * 2
+            let x = center.x + radius * 0.15 + CGFloat(i) * 7 + CGFloat(phase) * 3
+            let y = center.y - radius - 4 - CGFloat(phase) * 6 - CGFloat(i) * 2
             let face = NSFont(descriptor: font.fontDescriptor, size: size) ?? font
             TextDraw.string(
                 "z",

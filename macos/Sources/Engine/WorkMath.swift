@@ -28,6 +28,16 @@ enum WorkMath {
         return max(0, (end - start) - overlap(start, end, lunchStart, lunchEnd))
     }
 
+    /// Clock-out that makes counted work, excluding lunch, equal `work`. Nil if it is not the same day.
+    static func clockOut(start: Int, work: Int, lunchStart: Int, lunchEnd: Int) -> Int? {
+        guard work > 0, start >= 0, start < 24 * 3600 else { return nil }
+        let span = wallClock(now: start, need: work, lunchStart: lunchStart, lunchEnd: lunchEnd)
+        let off = start + span
+        guard off > start, off < 24 * 3600 else { return nil }
+        guard worked(from: start, to: off, lunchStart: lunchStart, lunchEnd: lunchEnd) == work else { return nil }
+        return off
+    }
+
     /// Wall-clock seconds until `need` more work seconds accrue. Lunch still ahead is waited out.
     static func wallClock(now: Int, need: Int, lunchStart: Int, lunchEnd: Int) -> Int {
         if need <= 0 { return 0 }

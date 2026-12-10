@@ -3,10 +3,14 @@ import AppKit
 final class SettingsController: NSObject, NSTextFieldDelegate {
     private let session: Session
     private let window: NSWindow
+    private let startHour = NSStepper()
+    private let startMinute = NSStepper()
     private let offHour = NSStepper()
     private let offMinute = NSStepper()
     private let workHour = NSStepper()
     private let workMinute = NSStepper()
+    private let startHourField = NSTextField()
+    private let startMinuteField = NSTextField()
     private let offHourField = NSTextField()
     private let offMinuteField = NSTextField()
     private let workHourField = NSTextField()
@@ -16,7 +20,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     private let dailyLabel = NSTextField(labelWithString: "")
     private let currencyPopup = NSPopUpButton()
     private let stylePopup = NSPopUpButton()
-    private let startLabel = NSTextField(labelWithString: "")
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let errorLabel = NSTextField(labelWithString: "")
     private let loginBox = NSButton(checkboxWithTitle: "开机时启动", target: nil, action: nil)
@@ -32,7 +35,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         super.init()
         window.title = "设置"
         window.isReleasedWhenClosed = false
-        window.setContentSize(NSSize(width: 520, height: 600))
+        window.setContentSize(NSSize(width: 520, height: 640))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -52,15 +55,23 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         let content = NSView()
         window.contentView = content
 
+        configure(stepper: startHour, min: 0, max: 23)
+        configure(stepper: startMinute, min: 0, max: 59)
         configure(stepper: offHour, min: 0, max: 23)
         configure(stepper: offMinute, min: 0, max: 59)
         configure(stepper: workHour, min: 0, max: 16)
         configure(stepper: workMinute, min: 0, max: 59)
+        configure(field: startHourField)
+        configure(field: startMinuteField)
         configure(field: offHourField)
         configure(field: offMinuteField)
         configure(field: workHourField)
         configure(field: workMinuteField)
 
+        let startRow = row(
+            title: "上班时间",
+            controls: [startHourField, label("时"), startHour, startMinuteField, label("分"), startMinute]
+        )
         let offRow = row(
             title: "下班时间",
             controls: [offHourField, label("时"), offHour, offMinuteField, label("分"), offMinute]
@@ -89,12 +100,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         stylePopup.action = #selector(styleChanged)
         let styleRow = row(title: "状态栏样式", controls: [stylePopup])
 
-        startLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         hintLabel.font = NSFont.systemFont(ofSize: 12)
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
-        hintLabel.preferredMaxLayoutWidth = 420
-        hintLabel.stringValue = "上班起点由下班时间往前推工作时长，并扣掉落在这段里的午休 12:00–13:00。默认 18:30、8 小时时，上班起点是 09:30。工作日是周一到周五。"
+        hintLabel.preferredMaxLayoutWidth = 460
+        hintLabel.stringValue = "改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
         errorLabel.font = NSFont.systemFont(ofSize: 12)
         errorLabel.textColor = .systemRed
         errorLabel.maximumNumberOfLines = 2
@@ -119,7 +129,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            offRow, workRow, currencyRow, salaryRow, dailyLabel, styleRow, startLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            startRow, offRow, workRow, currencyRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -180,6 +190,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     private func reloadFields() {
         let schedule = session.schedule
+        let start = schedule.nominalStart ?? (9 * 3600 + 30 * 60)
+        startHour.integerValue = start / 3600
+        startMinute.integerValue = (start % 3600) / 60
         offHour.integerValue = schedule.offHour
         offMinute.integerValue = schedule.offMinute
         workHour.integerValue = schedule.workSeconds / 3600
@@ -195,13 +208,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .untilOff: stylePopup.selectItem(at: 0)
         }
         loginBox.state = LoginItem.isEnabled ? .on : .off
-        refreshStartLabel(schedule)
+        refreshPay(schedule)
         if LoginItem.needsSystemApproval {
             errorLabel.stringValue = "开机启动还在等系统允许。请到「系统设置 → 通用 → 登录项」里打开「下班倒计时」。"
         }
     }
 
     private func syncFieldsFromSteppers() {
+        startHourField.stringValue = "\(startHour.integerValue)"
+        startMinuteField.stringValue = "\(startMinute.integerValue)"
         offHourField.stringValue = "\(offHour.integerValue)"
         offMinuteField.stringValue = String(format: "%02d", offMinute.integerValue)
         workHourField.stringValue = "\(workHour.integerValue)"
@@ -210,7 +225,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
 
     func controlTextDidEndEditing(_ obj: Notification) {
         applyFieldsToSteppers()
-        commitSchedule()
+        if obj.object as AnyObject? === salaryField {
+            commitSalary()
+        } else if let edited = clockEdit(for: obj.object) {
+            commitClocks(edited)
+        }
     }
 
     /// Steppers already hold the new value. Text fields are read only when the user typed in one,
@@ -219,48 +238,88 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         if sender is NSTextField {
             applyFieldsToSteppers()
         }
-        commitSchedule()
+        if sender as AnyObject? === salaryField {
+            commitSalary()
+        } else if let edited = clockEdit(for: sender) {
+            commitClocks(edited)
+        }
     }
 
-    private func commitSchedule() {
-        let workSeconds = workHour.integerValue * 3600 + workMinute.integerValue * 60
-        let parsedSalary = salaryCents(from: salaryField.stringValue)
-        let salary = parsedSalary ?? session.schedule.monthlySalaryCents
-        let candidate = Schedule(
-            offHour: offHour.integerValue,
-            offMinute: offMinute.integerValue,
-            workSeconds: workSeconds,
-            monthlySalaryCents: salary,
-            currency: selectedCurrency(),
-            statusBarStyle: session.schedule.statusBarStyle
-        )
-        if candidate.isValid {
-            errorLabel.stringValue = parsedSalary == nil ? "月薪请填一个不小于 0 的数字。不填就是 0。" : ""
-            session.updateSchedule(candidate)
-            refreshStartLabel(candidate)
-        } else if workSeconds < Schedule.minimumWork {
-            errorLabel.stringValue = "每天工作时长至少 30 分钟。"
+    private func clockEdit(for sender: Any?) -> ScheduleEdit? {
+        let object = sender as AnyObject?
+        let start: [NSControl] = [startHour, startMinute, startHourField, startMinuteField]
+        let off: [NSControl] = [offHour, offMinute, offHourField, offMinuteField]
+        let work: [NSControl] = [workHour, workMinute, workHourField, workMinuteField]
+        if start.contains(where: { $0 === object }) { return .start }
+        if off.contains(where: { $0 === object }) { return .off }
+        if work.contains(where: { $0 === object }) { return .work }
+        return nil
+    }
+
+    private func commitClocks(_ edited: ScheduleEdit) {
+        let start = startHour.integerValue * 3600 + startMinute.integerValue * 60
+        let off = offHour.integerValue * 3600 + offMinute.integerValue * 60
+        let work = workHour.integerValue * 3600 + workMinute.integerValue * 60
+        if let next = session.schedule.applying(start: start, off: off, work: work, edited: edited) {
+            errorLabel.stringValue = ""
+            session.updateSchedule(next)
+            applyClockControls(next)
+            refreshPay(next)
         } else {
-            errorLabel.stringValue = "这样算下来上班起点会落到 0 点以前。把工作时长缩短，或把下班时间调晚。"
+            errorLabel.stringValue = clockError(start: start, off: off, work: work, edited: edited)
         }
         syncFieldsFromSteppers()
     }
 
+    private func commitSalary() {
+        guard let parsed = salaryCents(from: salaryField.stringValue) else {
+            errorLabel.stringValue = "月薪请填一个不小于 0 的数字。不填就是 0。"
+            return
+        }
+        var schedule = session.schedule
+        schedule.monthlySalaryCents = parsed
+        errorLabel.stringValue = ""
+        session.updateSchedule(schedule)
+        refreshPay(schedule)
+    }
+
+    private func applyClockControls(_ schedule: Schedule) {
+        let start = schedule.nominalStart ?? (9 * 3600 + 30 * 60)
+        startHour.integerValue = start / 3600
+        startMinute.integerValue = (start % 3600) / 60
+        offHour.integerValue = schedule.offHour
+        offMinute.integerValue = schedule.offMinute
+        workHour.integerValue = schedule.workSeconds / 3600
+        workMinute.integerValue = (schedule.workSeconds % 3600) / 60
+    }
+
+    private func clockError(start: Int, off: Int, work: Int, edited: ScheduleEdit) -> String {
+        switch edited {
+        case .work:
+            if work < Schedule.minimumWork { return "每天工作时长至少 30 分钟。" }
+            if work > Schedule.maximumWork { return "每天工作时长最多 16 小时。" }
+            return "这样算下来下班时间会超过当天。把工作时长缩短，或把上班时间调早。"
+        case .start, .off:
+            if start >= off { return "上班时间要早于下班时间。" }
+            let counted = WorkMath.worked(
+                from: start, to: off, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd
+            )
+            if counted < Schedule.minimumWork { return "扣掉午休后，每天工作时长至少 30 分钟。" }
+            if counted > Schedule.maximumWork { return "扣掉午休后，每天工作时长最多 16 小时。" }
+            return "这个上下班时间不成立。"
+        }
+    }
+
     private func applyFieldsToSteppers() {
+        if let value = Int(startHourField.stringValue) { startHour.integerValue = value }
+        if let value = Int(startMinuteField.stringValue) { startMinute.integerValue = value }
         if let value = Int(offHourField.stringValue) { offHour.integerValue = value }
         if let value = Int(offMinuteField.stringValue) { offMinute.integerValue = value }
         if let value = Int(workHourField.stringValue) { workHour.integerValue = value }
         if let value = Int(workMinuteField.stringValue) { workMinute.integerValue = value }
     }
 
-    private func refreshStartLabel(_ schedule: Schedule) {
-        if let start = schedule.nominalStart {
-            startLabel.stringValue = "上班起点  \(ClockFormat.hm(start))"
-            startLabel.textColor = .labelColor
-        } else {
-            startLabel.stringValue = "上班起点  —"
-            startLabel.textColor = .systemRed
-        }
+    private func refreshPay(_ schedule: Schedule) {
         let daily = ClockFormat.earnedCents(
             worked: schedule.workSeconds,
             quota: schedule.workSeconds,
@@ -301,7 +360,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         guard schedule.currency != currency else { return }
         schedule.currency = currency
         session.updateSchedule(schedule)
-        refreshStartLabel(schedule)
+        refreshPay(schedule)
     }
 
     @objc private func styleChanged() {

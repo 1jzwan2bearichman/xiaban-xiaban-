@@ -147,6 +147,22 @@ private func checkMakeupAndSettings() {
     let short = schedule("18:30", "3:00")
     expect(show(3, "12:30:00", inn: "08:00:00", rules: short).stage == .quotaFull, "full quota wins over lunch")
     expect(WorkMath.wallClock(now: clock("11:50:00"), need: clock("0:30"), lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd) == clock("1:30"), "future lunch is waited out")
+
+    let laterStart = Schedule.default.applying(start: clock("10:00"), off: clock("18:30"), work: 0, edited: .start)
+    expect(laterStart?.nominalStart == clock("10:00") && laterStart?.offText == "18:30" && laterStart?.workSeconds == clock("7:30"), "moving the start keeps clock-out")
+    let longerDay = laterStart?.applying(start: clock("10:00"), off: 0, work: clock("8:00"), edited: .work)
+    expect(longerDay?.nominalStart == clock("10:00") && longerDay?.offText == "19:00" && longerDay?.workSeconds == clock("8:00"), "editing the quota moves clock-out")
+    let earlierOff = Schedule.default.applying(start: clock("09:30"), off: clock("17:00"), work: 0, edited: .off)
+    expect(earlierOff?.nominalStart == clock("09:30") && earlierOff?.workSeconds == clock("6:30"), "moving clock-out keeps the start")
+    expect(Schedule.default.applying(start: clock("19:00"), off: clock("18:30"), work: 0, edited: .start) == nil, "start after clock-out is rejected")
+    expect(Schedule.default.applying(start: clock("20:00"), off: 0, work: clock("8:00"), edited: .work) == nil, "a quota past midnight is rejected")
+    expect(WorkMath.clockOut(start: clock("09:30"), work: clock("8:00"), lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd) == clock("18:30"), "default day still ends at 18:30")
+    if let longerDay {
+        let makeup = StageEngine.tap(moment: moment(3, "19:40:00"), record: record(), schedule: longerDay)
+        expect(makeup.kind == .makeup && makeup.record.clockIn == clock("10:00"), "make-up uses the chosen start")
+    } else {
+        expect(false, "8 hours from 10:00 should be a valid day")
+    }
     expect(show(3, "12:40:00", inn: "12:15:00").workedLine == "今日已上 00:00", "clock-in during lunch accrues nothing")
     expect(show(3, "14:00:00", inn: "12:15:00").workedLine == "今日已上 01:00", "work resumes after lunch")
 }

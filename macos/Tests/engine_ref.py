@@ -43,6 +43,18 @@ def worked(start, end, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
     return max(0, (end - start) - overlap(start, end, lunch_start, lunch_end))
 
 
+def clock_out(start, work, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
+    """Clock-out on the same day whose counted work, lunch removed, equals `work`."""
+    if work <= 0 or start < 0 or start >= 24 * 3600:
+        return None
+    off = start + wall_clock(start, work, lunch_start, lunch_end)
+    if off <= start or off >= 24 * 3600:
+        return None
+    if worked(start, off, lunch_start, lunch_end) != work:
+        return None
+    return off
+
+
 def wall_clock(now, need, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
     if need <= 0:
         return 0
