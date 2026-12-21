@@ -25,6 +25,9 @@ enum WidgetMetrics {
     /// Compact card. The blob sits in the top-left, about the size of a chat avatar.
     /// The countdown is to its right, not centered against a large circle.
     static let size = NSSize(width: 420, height: 146)
+    /// Widest visible content (copy line at full jelly scale ends near x=335).
+    /// The transparent strip right of this must not intercept clicks.
+    static let interactiveWidth: CGFloat = 352
     static let blobRadius: CGFloat = 16
     static let blob = CGPoint(x: 32, y: 40)
     static let hitRadius: CGFloat = 26
@@ -192,9 +195,9 @@ enum BlobArtist {
 enum TextDraw {
     private static let textShadow: NSShadow = {
         let shadow = NSShadow()
-        shadow.shadowBlurRadius = 2.4
+        shadow.shadowBlurRadius = 1.2
         shadow.shadowOffset = NSSize(width: 0, height: 1)
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
         return shadow
     }()
 
@@ -219,8 +222,11 @@ enum TextDraw {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: NSColor.white.withAlphaComponent(alpha),
-            .strokeColor: NSColor.black.withAlphaComponent(0.55 * alpha),
-            .strokeWidth: -stroke,
+            // Design review: the old black stroke + shadow greyed the thin
+            // strokes and made small text look fuzzy. Keep only a hairline
+            // edge for light wallpapers; font sizes and positions unchanged.
+            .strokeColor: NSColor.black.withAlphaComponent(0.35 * alpha),
+            .strokeWidth: -stroke * 0.35,
             .shadow: shadow,
         ]
         let drawn = NSAttributedString(string: text, attributes: attributes)

@@ -103,6 +103,20 @@ def earned_line(worked, quota, monthly_cents, symbol="¥"):
     return f"今日已赚 {symbol}{yuan_text(earned_cents(worked, quota, monthly_cents))}"
 
 
+def status_bar_text(style, now, off, worked_seconds, quota, monthly_cents, symbol="¥", resting=None):
+    """Menu bar: HH:MM:SS for time, currency symbol + two decimals for money.
+    resting is "weekend" or "rest" on days off: words, not numbers, any style."""
+    if resting == "rest":
+        return "休息"
+    if resting == "weekend":
+        return "周末"
+    if style == "untilOff":
+        return hms(max(0, off - now))
+    if style == "worked":
+        return hms(max(0, worked_seconds))
+    return f"{symbol}{yuan_text(earned_cents(worked_seconds, quota, monthly_cents))}"
+
+
 def amount(seconds):
     h, m = divmod(seconds, 3600)
     m //= 60
@@ -154,8 +168,8 @@ def roll(record_day, today, clock_in, clock_out, makeup):
     return None, None, False
 
 
-def stage(weekday, now, clock_in, clock_out, makeup, schedule: Schedule):
-    if weekday not in WORKDAYS:
+def stage(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
+    if rest_day or weekday not in WORKDAYS:
         return "weekendSleep"
     clocked_out = clock_in is not None and clock_out is not None
     clocked_in = clock_in is not None and clock_out is None
@@ -194,8 +208,8 @@ COPY_KEY = {
 }
 
 
-def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule):
-    current = stage(weekday, now, clock_in, clock_out, makeup, schedule)
+def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
+    current = stage(weekday, now, clock_in, clock_out, makeup, schedule, rest_day)
     phrase = amount(schedule.work)
     if current == "weekendSleep":
         return {
@@ -203,8 +217,8 @@ def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule):
             "hours": "",
             "off": "",
             "worked": "",
-            "pill": "周末 · 不用打卡",
-            "title": "周末快乐",
+            "pill": "今天休息 · 不用打卡" if rest_day else "周末 · 不用打卡",
+            "title": "休息日快乐" if rest_day else "周末快乐",
             "copy": COPY_KEY[current],
         }
     if clock_in is None:
@@ -248,8 +262,8 @@ def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule):
     }
 
 
-def tap(weekday, now, clock_in, clock_out, makeup, schedule: Schedule):
-    current = stage(weekday, now, clock_in, clock_out, makeup, schedule)
+def tap(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
+    current = stage(weekday, now, clock_in, clock_out, makeup, schedule, rest_day)
     if current == "notClockedIn":
         return now, None, False, "clockIn"
     if current == "missedDayRest":

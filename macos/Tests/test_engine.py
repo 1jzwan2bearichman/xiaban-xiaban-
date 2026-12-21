@@ -14,6 +14,7 @@ from engine_ref import (
     nominal_start,
     present,
     roll,
+    status_bar_text,
     tap,
     wall_clock,
     worked,
@@ -273,6 +274,38 @@ class MockupTests(unittest.TestCase):
         # Same width for every minute: four digits and a colon.
         for sample in ("00:00", "02:15", "07:54", "23:59"):
             self.assertEqual(len(sample), 5)
+
+    def test_status_bar_money_carries_currency_symbol(self):
+        quota = clock("8:00")
+        monthly = 21750 * 100
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly), "¥4.17")
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 0, quota, monthly), "¥0.00")
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly, "$"), "$4.17")
+        self.assertEqual(status_bar_text("untilOff", clock("16:15:10"), clock("18:30"), 0, quota, 0), "02:14:50")
+        self.assertEqual(status_bar_text("worked", 0, clock("18:30"), 125, quota, 0), "00:02:05")
+
+    def test_rest_day_sleeps_like_weekend(self):
+        rest = present(3, clock("10:00:00"), None, None, False, DEFAULT, rest_day=True)
+        self.assertEqual(rest["stage"], "weekendSleep")
+        self.assertEqual(rest["pill"], "今天休息 · 不用打卡")
+        self.assertEqual(rest["title"], "休息日快乐")
+        # Even with a clock-in already recorded, a rest day does not nag.
+        rest_in = present(3, clock("10:00:00"), clock("09:30"), None, False, DEFAULT, rest_day=True)
+        self.assertEqual(rest_in["stage"], "weekendSleep")
+        kind = tap(3, clock("10:00:00"), None, None, False, DEFAULT, rest_day=True)[3]
+        self.assertEqual(kind, "pokeSleep")
+
+    def test_status_bar_words_on_days_off(self):
+        quota = clock("8:00")
+        for style in ("untilOff", "worked", "earned"):
+            self.assertEqual(
+                status_bar_text(style, clock("10:00"), clock("18:30"), 0, quota, 0, resting="weekend"),
+                "周末",
+            )
+            self.assertEqual(
+                status_bar_text(style, clock("10:00"), clock("18:30"), 0, quota, 0, resting="rest"),
+                "休息",
+            )
 
     def test_copy_file_matches_the_approved_lines(self):
         data = json.loads(COPY.read_text())

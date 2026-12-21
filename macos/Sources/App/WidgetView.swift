@@ -29,9 +29,20 @@ final class WidgetView: NSView {
     private var downLocal: NSPoint?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // The whole card is the drag handle. Clock-in stays on the blob, decided in mouseUp.
+        // The visible card is the drag handle; the transparent strip on the
+        // right is not. Clock-in stays on the blob, decided in mouseUp.
         let local = convert(point, from: superview)
-        return bounds.contains(local) ? self : nil
+        let interactive = NSRect(x: 0, y: 0, width: WidgetMetrics.interactiveWidth, height: bounds.height)
+        return interactive.contains(local) ? self : nil
+    }
+
+    /// Safety net if a mouseUp is ever missed: without it isInteracting stays
+    /// true and click-through never turns back on.
+    func cancelInteraction() {
+        dragScreen = nil
+        frameOrigin = nil
+        downLocal = nil
+        dragged = false
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -48,15 +59,27 @@ final class WidgetView: NSView {
         let now = NSEvent.mouseLocation
         let dx = now.x - start.x
         let dy = now.y - start.y
-        if hypot(dx, dy) > 4 { dragged = true }
-        if dragged {
-            window.setFrameOrigin(NSPoint(x: origin.x + dx, y: origin.y + dy))
+        let distance = hypot(dx, dy)
+        // 6pt threshold: a click on the blob that wobbles a few points is a
+        // tap, not a drag. Past the threshold, subtract it so the card does
+        // not jump by the threshold amount when the drag starts.
+        if distance > 6 { dragged = true }
+        if dragged, distance > 0 {
+            let excess = distance - 6
+            let target = NSPoint(
+                x: origin.x + dx / distance * excess,
+                y: origin.y + dy / distance * excess
+            )
+            window.setFrameOrigin(WidgetWindow.clampedOrigin(target, size: window.frame.size))
         }
     }
 
     override func mouseUp(with event: NSEvent) {
         let wasDrag = dragged
-        let onBlob = downLocal.map(blobContains) ?? false
+        // A tap must also end on the blob; pressing the blob and releasing
+        // elsewhere (without dragging) is a cancelled tap, not a clock toggle.
+        let upLocal = convert(event.locationInWindow, from: nil)
+        let onBlob = (downLocal.map(blobContains) ?? false) && blobContains(upLocal)
         dragScreen = nil
         frameOrigin = nil
         downLocal = nil
@@ -377,16 +400,53 @@ enum WidgetWindow {
         return panel
     }
 
-    /// Left side, just under the menu bar. Saved positions that have left the screen are dropped.
+    /// Left side, just under the menu bar. A saved position is kept when it is
+    /// still on any connected screen (not just the main one), so a widget
+    /// parked on a second display survives relaunch.
     static func defaultOrigin(size: NSSize, saved: (x: Double, y: Double)?) -> NSPoint {
         let screen = NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
-        if let saved {
+        if let saved, saved.x.isFinite, saved.y.isFinite {
             let rect = NSRect(x: saved.x, y: saved.y, width: size.width, height: size.height)
-            if visible.intersects(rect.insetBy(dx: 40, dy: 40)) {
-                return NSPoint(x: saved.x, y: saved.y)
+            let onSomeScreen = NSScreen.screens.contains {
+                $0.visibleFrame.intersects(rect.insetBy(dx: 40, dy: 40))
+            }
+            if onSomeScreen {
+                return clampedOrigin(NSPoint(x: saved.x, y: saved.y), size: size)
             }
         }
         return NSPoint(x: visible.minX + 36, y: visible.maxY - size.height - 28)
+    }
+
+    /// Keep at least the blob end of the card reachable: the interactive part
+    /// must overlap some screen's visible frame by 80x48 or more. Prevents
+    /// dragging (or a display change) from parking the widget fully offscreen.
+    static func clampedOrigin(_ origin: NSPoint, size: NSSize) -> NSPoint {
+        let screens = NSScreen.screens.map(\.visibleFrame)
+        guard !screens.isEmpty else { return origin }
+        let interactive = NSSize(width: WidgetMetrics.interactiveWidth, height: size.height)
+        func overlapArea(_ point: NSPoint) -> CGFloat {
+            let rect = NSRect(origin: point, size: interactive)
+            return screens.map { screen in
+                let hit = screen.intersection(rect)
+                return hit.isNull ? 0 : hit.width * hit.height
+            }.max() ?? 0
+        }
+        if overlapArea(origin) >= 80 * 48 { return origin }
+        // Pull toward the nearest screen until enough of the card is visible.
+        var best = origin
+        var bestArea = overlapArea(origin)
+        for screen in screens {
+            let candidate = NSPoint(
+                x: min(max(origin.x, screen.minX - interactive.width + 80), screen.maxX - 80),
+                y: min(max(origin.y, screen.minY - size.height + 48), screen.maxY - 48)
+            )
+            let area = overlapArea(candidate)
+            if area > bestArea {
+                best = candidate
+                bestArea = area
+            }
+        }
+        return best
     }
 }

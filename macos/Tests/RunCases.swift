@@ -133,6 +133,10 @@ private func checkMakeupAndSettings() {
     expect(StageEngine.tap(moment: moment(3, "15:12:00"), record: record("08:45:00"), schedule: standard).kind == .clockOut, "tap clocks out")
     expect(StageEngine.tap(moment: moment(3, "18:36:00"), record: record("08:45:00", "18:32:00"), schedule: standard).kind == .pokeRelax, "tap after clock-out is a poke")
     expect(StageEngine.tap(moment: moment(6, "11:00:00"), record: record(), schedule: standard).kind == .pokeSleep, "weekend tap is a poke")
+    let restDay = StageEngine.present(moment: moment(3, "10:00:00"), record: record(), schedule: standard, restDay: true)
+    expect(restDay.stage == .weekendSleep && restDay.isRestDay && restDay.weekendTitle == "休息日快乐" && restDay.pill == "今天休息 · 不用打卡", "marked rest day sleeps like weekend")
+    expect(StageEngine.summary(restDay, schedule: standard) == "今天休息 · 团子在睡觉", "rest day summary")
+    expect(StageEngine.tap(moment: moment(3, "10:00:00"), record: record(), schedule: standard, restDay: true).kind == .pokeSleep, "rest day tap is a poke, not a clock-in")
 
     let yesterday = DayRecord(day: DayKey(year: 2026, month: 12, day: 9), clockIn: clock("22:00"), clockOut: nil, makeup: false)
     let rolled = yesterday.rolled(to: DayKey(year: 2026, month: 12, day: 10))
@@ -217,8 +221,9 @@ private func checkMenuBarClock() {
     expect(ClockFormat.statusBarText(style: .untilOff, now: clock("18:30:01"), off: clock("18:30"), worked: 0, quota: quota, monthlyCents: 0) == "00:00:00", "menu bar is zero after clock-out")
     expect(ClockFormat.statusBarText(style: .worked, now: 0, off: clock("18:30"), worked: 125, quota: quota, monthlyCents: 0) == "00:02:05", "menu bar worked time")
     expect(ClockFormat.statusBarText(style: .worked, now: 0, off: clock("18:30"), worked: 0, quota: quota, monthlyCents: monthly) == "00:00:00", "not clocked in shows zero time")
-    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 120, quota: quota, monthlyCents: monthly) == "4.17", "menu bar money has no currency mark")
-    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 0, quota: quota, monthlyCents: monthly) == "0.00", "no work shows 0.00")
+    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 120, quota: quota, monthlyCents: monthly) == "¥4.17", "menu bar money carries the currency symbol")
+    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 0, quota: quota, monthlyCents: monthly) == "¥0.00", "no work shows ¥0.00")
+    expect(ClockFormat.statusBarText(style: .earned, now: 0, off: clock("18:30"), worked: 120, quota: quota, monthlyCents: monthly, currency: .usd) == "$4.17", "menu bar money follows the currency")
 }
 
 @main

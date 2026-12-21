@@ -5,8 +5,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let session: Session
     private let onSettings: () -> Void
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let clockItem = NSMenuItem(title: "打上班卡", action: nil, keyEquivalent: "")
+    private let undoItem = NSMenuItem(title: "撤销打卡", action: nil, keyEquivalent: "")
+    private let restItem = NSMenuItem(title: "今天休息", action: nil, keyEquivalent: "")
     private var shownStatus = ""
     private var shownClock = ""
+    private var shownStyle: StatusBarStyle?
     private var menuIsOpen = false
     private var clockWhileMenuOpen: String?
 
@@ -24,8 +28,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
         let menu = NSMenu()
         menu.delegate = self
+        // Items enable/disable by stage and rest state, not by target validity.
+        menu.autoenablesItems = false
         status.isEnabled = false
         menu.addItem(status)
+        menu.addItem(.separator())
+        // Fallback clock-in/out when the widget is lost, covered, or offscreen.
+        clockItem.action = #selector(clockTapped)
+        clockItem.target = self
+        menu.addItem(clockItem)
+        undoItem.action = #selector(undoTapped)
+        undoItem.target = self
+        menu.addItem(undoItem)
+        restItem.action = #selector(restTapped)
+        restItem.target = self
+        menu.addItem(restItem)
         menu.addItem(.separator())
         let settings = menu.addItem(
             withTitle: "打开设置…",
@@ -51,7 +68,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             status.title = line
         }
         let clock = session.statusBarText(at: Date())
-        guard clock != shownClock else { return }
+        // Same digits under a different style (e.g. 00:00:00) still need the
+        // accessibility label updated.
+        guard clock != shownClock || session.schedule.statusBarStyle != shownStyle else { return }
         if menuIsOpen {
             clockWhileMenuOpen = clock
             return
@@ -62,20 +81,55 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menuIsOpen = true
         session.tick(now: Date())
+        updateMenuItems(now: Date())
         shownStatus = ""
         refresh()
     }
 
+    /// Clock item follows the stage; undo only inside its 15s window;
+    /// rest toggle is a checkmark for today only.
+    private func updateMenuItems(now: Date) {
+        switch session.menuClockAction(now: now) {
+        case .clockIn:
+            clockItem.title = "打上班卡"
+            clockItem.isHidden = false
+            clockItem.isEnabled = true
+        case .makeup:
+            clockItem.title = "补上班卡"
+            clockItem.isHidden = false
+            clockItem.isEnabled = true
+        case .clockOut:
+            clockItem.title = "打下班卡"
+            clockItem.isHidden = false
+            clockItem.isEnabled = true
+        case .none:
+            // Weekend/rest: keep the item visible but disabled, so it is
+            // clear clocking is off today. Already clocked out: hide it,
+            // undo (when available) is the only clock action left.
+            clockItem.title = "打上班卡"
+            clockItem.isHidden = !session.isResting(now: now)
+            clockItem.isEnabled = false
+        }
+        undoItem.isHidden = !session.canUndoTap(now: now)
+        undoItem.isEnabled = true
+        let moment = Moment(date: now)
+        restItem.state = session.isRestDay(moment) ? .on : .off
+        // On a weekend today is already rest; marking it would do nothing.
+        restItem.isEnabled = session.schedule.isWorkday(moment.weekday)
+    }
+
     func menuDidClose(_ menu: NSMenu) {
         menuIsOpen = false
-        if let clock = clockWhileMenuOpen {
+        if clockWhileMenuOpen != nil {
             clockWhileMenuOpen = nil
-            applyClock(clock)
+            // Fresh value, not the one captured while the menu was open.
+            applyClock(session.statusBarText(at: Date()))
         }
     }
 
     private func applyClock(_ clock: String) {
         shownClock = clock
+        shownStyle = session.schedule.statusBarStyle
         if item.length != NSStatusItem.variableLength {
             item.length = NSStatusItem.variableLength
         }
@@ -85,13 +139,24 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             button.font = MenuBarDigits.font
             button.title = clock
         }
-        let label: String
-        switch session.schedule.statusBarStyle {
-        case .untilOff: label = "距下班 \(clock)"
-        case .worked: label = "已上班 \(clock)"
-        case .earned: label = "今日已赚 \(clock)"
-        }
-        item.button?.setAccessibilityLabel(label)
+        item.button?.setAccessibilityLabel(
+            session.statusBarAccessibilityLabel(clock: clock, at: Date())
+        )
+    }
+
+    @objc private func clockTapped() {
+        session.tap(now: Date(), allowUndo: false)
+        refresh()
+    }
+
+    @objc private func undoTapped() {
+        session.undoLastTap(now: Date())
+        refresh()
+    }
+
+    @objc private func restTapped() {
+        session.toggleRestToday(now: Date())
+        refresh()
     }
 
     @objc private func openSettings() { onSettings() }

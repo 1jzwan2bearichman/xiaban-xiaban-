@@ -15,6 +15,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var observers: [NSObjectProtocol] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Single instance: two copies would write the same state.json and
+        // overwrite each other's settings and clock record. Hand off to the
+        // copy that is already running (the lower pid wins a simultaneous
+        // launch, so both do not quit) and exit before touching any state.
+        if let bundleID = Bundle.main.bundleIdentifier {
+            let mine = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                .filter { $0.processIdentifier != mine && $0.processIdentifier < mine }
+            if let existing = others.first {
+                existing.activate(options: [.activateAllWindows])
+                NSApp.terminate(nil)
+                return
+            }
+        }
         // Accessory: no Dock tile, no focus steal. Login launch stays in the background.
         NSApp.setActivationPolicy(.accessory)
         let store = AppStore()
@@ -26,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.settings.show()
         }
         observeScreenSleep()
+        observeScreenChanges()
         startFrameTimer()
     }
 
@@ -62,11 +77,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let view = panel.contentView as? WidgetView, !view.isInteracting, !panel.ignoresMouseEvents {
                 panel.ignoresMouseEvents = true
             }
-            if timerInterval < 0.4 { startFrameTimer(interval: 0.5) }
+            // 0.2s, not 0.5s: the 0.25s logic gate still passes about four
+            // times a second, so menu-bar seconds keep ticking while the
+            // widget itself is covered. Still no redraw.
+            if timerInterval != 0.2 { startFrameTimer(interval: 0.2) }
             return
         }
         updateClickThrough()
-        if timerInterval > 0.2 {
+        if timerInterval >= 0.2 {
             startFrameTimer()
             return
         }
@@ -108,6 +126,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         })
     }
 
+    /// Display unplugged / resolution changed: pull the widget back onscreen
+    /// instead of leaving it stranded until the next launch.
+    private func observeScreenChanges() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, let panel = self.panel else { return }
+            let clamped = WidgetWindow.clampedOrigin(panel.frame.origin, size: panel.frame.size)
+            if clamped != panel.frame.origin {
+                panel.setFrameOrigin(clamped)
+                self.session?.setOrigin(x: clamped.x, y: clamped.y)
+            }
+        }
+    }
+
     /// The panel only accepts clicks while the pointer is over the card, so the
     /// desktop and other windows stay clickable. A drag keeps events until mouseUp,
     /// even after the pointer leaves the card. Polling `NSEvent.mouseLocation`
@@ -116,10 +149,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updateClickThrough() {
         guard let view = panel.contentView as? WidgetView else { return }
         if view.isInteracting {
-            if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
-            return
+            if NSEvent.pressedMouseButtons == 0 {
+                // mouseUp was missed somehow; don't intercept clicks forever.
+                view.cancelInteraction()
+            } else {
+                if panel.ignoresMouseEvents { panel.ignoresMouseEvents = false }
+                return
+            }
         }
-        let inside = panel.frame.contains(NSEvent.mouseLocation)
+        // Only the visible card counts; the transparent right strip of the
+        // 420pt window must let clicks through to the desktop.
+        let interactive = NSRect(
+            x: panel.frame.minX, y: panel.frame.minY,
+            width: WidgetMetrics.interactiveWidth, height: panel.frame.height
+        )
+        let inside = interactive.contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside {
             panel.ignoresMouseEvents = !inside
         }

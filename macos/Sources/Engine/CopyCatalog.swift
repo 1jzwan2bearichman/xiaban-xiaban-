@@ -32,7 +32,7 @@ struct CopyCatalog {
             "early": ["还早呢，先把手上的活儿理一理。"],
             "last_stage": ["最后一小时，眼睛已经开始往门口瞟了。"],
             "eight_hours_done": ["八小时满了，钟却还不放人。"],
-            "offwork": ["18:30，下班！今天辛苦啦。"],
+            "offwork": ["下班！今天辛苦啦。"],
             "clocked_out_weekend": ["已下班，团子先躺为敬。"],
             "not_clocked_in": ["上班卡还没打哦，先戳一下。"],
         ],

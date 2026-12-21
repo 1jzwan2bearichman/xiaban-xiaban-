@@ -18,9 +18,9 @@ enum StageEngine {
     static let celebrationSeconds = 10
     static let lastHourSeconds = 3600
 
-    static func stage(moment: Moment, record raw: DayRecord, schedule: Schedule) -> Stage {
+    static func stage(moment: Moment, record raw: DayRecord, schedule: Schedule, restDay: Bool = false) -> Stage {
         let record = raw.rolled(to: moment.dayKey)
-        if !schedule.isWorkday(moment.weekday) { return .weekendSleep }
+        if restDay || !schedule.isWorkday(moment.weekday) { return .weekendSleep }
         if record.isClockedOut { return .clockedOut }
 
         let now = moment.secondOfDay
@@ -54,9 +54,9 @@ enum StageEngine {
         )
     }
 
-    static func present(moment: Moment, record raw: DayRecord, schedule: Schedule) -> Presentation {
+    static func present(moment: Moment, record raw: DayRecord, schedule: Schedule, restDay: Bool = false) -> Presentation {
         let record = raw.rolled(to: moment.dayKey)
-        let stage = stage(moment: moment, record: record, schedule: schedule)
+        let stage = stage(moment: moment, record: record, schedule: schedule, restDay: restDay)
         let amount = ClockFormat.amount(schedule.workSeconds)
         let worked = workedSeconds(moment: moment, record: record, schedule: schedule)
         let now = moment.secondOfDay
@@ -75,8 +75,9 @@ enum StageEngine {
                 offNumeric: false,
                 workedLine: "",
                 earnedLine: "",
-                pill: "周末 · 不用打卡",
-                weekendTitle: "周末快乐"
+                pill: restDay ? "今天休息 · 不用打卡" : "周末 · 不用打卡",
+                weekendTitle: restDay ? "休息日快乐" : "周末快乐",
+                isRestDay: restDay
             )
         }
 
@@ -130,9 +131,9 @@ enum StageEngine {
         )
     }
 
-    static func tap(moment: Moment, record raw: DayRecord, schedule: Schedule) -> TapResult {
+    static func tap(moment: Moment, record raw: DayRecord, schedule: Schedule, restDay: Bool = false) -> TapResult {
         let record = raw.rolled(to: moment.dayKey)
-        let current = stage(moment: moment, record: record, schedule: schedule)
+        let current = stage(moment: moment, record: record, schedule: schedule, restDay: restDay)
         switch current {
         case .notClockedIn:
             var next = record
@@ -160,7 +161,7 @@ enum StageEngine {
     static func summary(_ presentation: Presentation, schedule: Schedule) -> String {
         switch presentation.stage {
         case .weekendSleep:
-            return "周末 · 团子在睡觉"
+            return presentation.isRestDay ? "今天休息 · 团子在睡觉" : "周末 · 团子在睡觉"
         case .notClockedIn:
             return "还没打上班卡 · 距下班 \(presentation.offValue)"
         case .missedDayRest:

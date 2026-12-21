@@ -17,6 +17,9 @@ struct PersistedState: Codable {
     var announcedStage: String?
     var originX: Double?
     var originY: Double?
+    /// "yyyy-MM-dd" of a user-marked rest day. Optional: older saves lack it,
+    /// and it stops matching by itself once the date passes.
+    var restDay: String?
 
     static let empty = PersistedState(
         startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
@@ -28,12 +31,12 @@ struct PersistedState: Codable {
     private enum CodingKeys: String, CodingKey {
         case startHour, startMinute, offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
         case day, clockIn, clockOut, makeup
-        case announcedDay, announcedStage, originX, originY
+        case announcedDay, announcedStage, originX, originY, restDay
     }
 
     init(startHour: Int?, startMinute: Int?, offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
          day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
-         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?) {
+         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil) {
         self.startHour = startHour
         self.startMinute = startMinute
         self.offHour = offHour
@@ -50,6 +53,7 @@ struct PersistedState: Codable {
         self.announcedStage = announcedStage
         self.originX = originX
         self.originY = originY
+        self.restDay = restDay
     }
 
     init(from decoder: Decoder) throws {
@@ -71,6 +75,7 @@ struct PersistedState: Codable {
         announcedStage = try c.decodeIfPresent(String.self, forKey: .announcedStage)
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
+        restDay = try c.decodeIfPresent(String.self, forKey: .restDay)
     }
 }
 
@@ -88,6 +93,13 @@ final class AppStore {
            let decoded = try? JSONDecoder().decode(PersistedState.self, from: data) {
             state = decoded
         } else {
+            // Keep an unreadable save for inspection instead of silently
+            // overwriting the user's settings on the first persist.
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                let backup = fileURL.appendingPathExtension("bak")
+                try? FileManager.default.removeItem(at: backup)
+                try? FileManager.default.copyItem(at: fileURL, to: backup)
+            }
             state = .empty
         }
     }
@@ -105,12 +117,12 @@ final class AppStore {
             offHour: state.offHour,
             offMinute: state.offMinute,
             workSeconds: state.workSeconds,
-            monthlySalaryCents: max(0, state.monthlySalaryCents),
+            monthlySalaryCents: min(max(0, state.monthlySalaryCents), 1_000_000_000),
             currency: Currency(rawValue: state.currency) ?? .cny,
             statusBarStyle: StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
         )
         if !candidate.isValid {
-            let salary = max(0, state.monthlySalaryCents)
+            let salary = min(max(0, state.monthlySalaryCents), 1_000_000_000)
             let currency = Currency(rawValue: state.currency) ?? .cny
             let style = StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
             candidate = .default
@@ -125,11 +137,21 @@ final class AppStore {
         guard let storage = state.day, let day = DayKey(storage: storage) else {
             return .empty(on: today)
         }
-        return DayRecord(day: day, clockIn: state.clockIn, clockOut: state.clockOut, makeup: state.makeup)
+        // Drop out-of-range or reversed clock times from a damaged save
+        // instead of showing e.g. a 277:46 clock-in pill.
+        func sane(_ seconds: Int?) -> Int? {
+            guard let seconds, (0..<24 * 3600).contains(seconds) else { return nil }
+            return seconds
+        }
+        let clockIn = sane(state.clockIn)
+        var clockOut = sane(state.clockOut)
+        if let clockIn, let out = clockOut, out < clockIn { clockOut = nil }
+        if clockIn == nil { clockOut = nil }
+        return DayRecord(day: day, clockIn: clockIn, clockOut: clockOut, makeup: state.makeup && clockIn != nil)
             .rolled(to: today)
     }
 
-    func save(schedule: Schedule, record: DayRecord, announcedDay: String?, announcedStage: Stage?, origin: (x: Double, y: Double)?) {
+    func save(schedule: Schedule, record: DayRecord, announcedDay: String?, announcedStage: Stage?, origin: (x: Double, y: Double)?, restDay: DayKey?) {
         state.startHour = schedule.startHour
         state.startMinute = schedule.startMinute
         state.offHour = schedule.offHour
@@ -148,6 +170,7 @@ final class AppStore {
             state.originX = origin.x
             state.originY = origin.y
         }
+        state.restDay = restDay?.storage
         write()
     }
 

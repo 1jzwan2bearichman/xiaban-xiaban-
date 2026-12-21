@@ -286,6 +286,8 @@ struct Presentation: Equatable {
     var pill: String
     /// Weekend replaces the two countdowns with this title.
     var weekendTitle: String?
+    /// True when today is a user-marked rest day (weekendSleep stage, rest wording).
+    var isRestDay: Bool = false
 }
 
 enum ClockFormat {
@@ -306,8 +308,8 @@ enum ClockFormat {
         return hm(remain)
     }
 
-    /// Menu bar text: time is HH:MM:SS, money is digits with two decimals and no currency mark.
-    static func statusBarText(style: StatusBarStyle, now: Int, off: Int, worked: Int, quota: Int, monthlyCents: Int) -> String {
+    /// Menu bar text: time is HH:MM:SS, money is the currency symbol plus two decimals.
+    static func statusBarText(style: StatusBarStyle, now: Int, off: Int, worked: Int, quota: Int, monthlyCents: Int, currency: Currency = .cny) -> String {
         switch style {
         case .untilOff:
             return hms(max(0, off - now))
@@ -315,7 +317,7 @@ enum ClockFormat {
             return hms(max(0, worked))
         case .earned:
             let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
-            return String(format: "%.2f", Double(cents) / 100)
+            return "\(currency.symbol)\(yuanText(cents))"
         }
     }
 

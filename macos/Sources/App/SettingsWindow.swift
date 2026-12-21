@@ -1,6 +1,6 @@
 import AppKit
 
-final class SettingsController: NSObject, NSTextFieldDelegate {
+final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let session: Session
     private let window: NSWindow
     private let startHour = NSStepper()
@@ -34,6 +34,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         super.init()
         window.title = "设置"
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.setContentSize(NSSize(width: 520, height: 600))
         build()
         // Login-item status is read only when the window opens, never at launch.
@@ -186,6 +187,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     private func reloadFields() {
+        errorLabel.stringValue = ""
         let schedule = session.schedule
         let start = schedule.nominalStart ?? (9 * 3600 + 30 * 60)
         startHour.integerValue = start / 3600
@@ -204,7 +206,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
         case .earned: stylePopup.selectItem(at: 2)
         case .untilOff: stylePopup.selectItem(at: 0)
         }
-        loginBox.state = LoginItem.isEnabled ? .on : .off
+        // Registered but awaiting system approval still counts as "on";
+        // showing it off invites a second register() that can throw.
+        loginBox.state = (LoginItem.isEnabled || LoginItem.needsSystemApproval) ? .on : .off
         refreshPay(schedule)
         if LoginItem.needsSystemApproval {
             errorLabel.stringValue = "开机启动还在等系统允许。请到「系统设置 → 通用 → 登录项」里打开「下班倒计时」。"
@@ -390,6 +394,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate {
     }
 
     @objc private func close() {
+        // Flush any half-typed field (e.g. salary) through end-editing first,
+        // so closing the window cannot silently drop it.
+        window.makeFirstResponder(nil)
         window.orderOut(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window.makeFirstResponder(nil)
     }
 }
