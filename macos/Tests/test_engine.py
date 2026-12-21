@@ -126,8 +126,8 @@ class MockupTests(unittest.TestCase):
         later = shot(3, "18:40:00", "08:45:00")
         self.assertEqual(later["stage"], "overdue")
         self.assertEqual(later["off"], "00:00:00")
-        self.assertEqual(later["worked"], "今日已上 08:55")
-        self.assertEqual(later["pill"], "18:30 已过 · 未打下班卡")
+        self.assertEqual(later["worked"], "今日已上 08:45")
+        self.assertEqual(later["pill"], "18:30 已过 · 金额已停")
         self.assertEqual(later["copy"], "eight_hours_done")
 
     def test_clocked_out(self):
@@ -135,7 +135,7 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(view["stage"], "clockedOut")
         self.assertEqual(view["hours"], "已满 8 小时")
         self.assertEqual(view["off"], "已到点")
-        self.assertEqual(view["worked"], "今日已上 08:47")
+        self.assertEqual(view["worked"], "今日已上 08:45")
         self.assertEqual(view["pill"], "已打下班卡 18:32")
         self.assertEqual(view["copy"], "clocked_out_weekend")
 
@@ -163,11 +163,11 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(at_bell["hours"], "已满 8 小时")
         self.assertEqual(at_bell["off"], "已到点")
         self.assertEqual(at_bell["worked"], "今日已上 08:00")
-        self.assertEqual(at_bell["pill"], "18:30 已过 · 未打下班卡")
+        self.assertEqual(at_bell["pill"], "18:30 已过 · 金额已停")
         self.assertEqual(at_bell["copy"], "eight_hours_done")
-        # Time after the bell keeps counting, same rule as the 08:55 overview cell.
+        # After the bell counting freezes unless overtime is confirmed.
         later = shot(3, "18:40:00", "09:30:00", makeup=True)
-        self.assertEqual(later["worked"], "今日已上 08:10")
+        self.assertEqual(later["worked"], "今日已上 08:00")
         self.assertEqual(later["off"], "已到点")
         kind = tap(3, clock("18:40:00"), None, None, False, DEFAULT)
         self.assertEqual(kind, (clock("09:30"), None, True, "makeup"))

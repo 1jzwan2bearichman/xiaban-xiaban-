@@ -45,24 +45,34 @@ enum StageEngine {
         return .working
     }
 
+    /// End of counted work. Past the scheduled clock-out, counting freezes
+    /// at clock-out time unless overtime was explicitly confirmed --
+    /// otherwise a forgotten clock-out punch keeps earnings rising after
+    /// the countdown already hit zero (reported 2026-12-21 18:31).
+    static func countedEnd(record: DayRecord, now: Double, schedule: Schedule) -> Double {
+        let end = record.clockOut.map(Double.init) ?? now
+        return record.overtimeConfirmed ? end : min(end, Double(schedule.offSeconds))
+    }
+
     static func workedSeconds(moment: Moment, record raw: DayRecord, schedule: Schedule) -> Int {
         let record = raw.rolled(to: moment.dayKey)
         guard let start = record.clockIn else { return 0 }
-        let end = record.clockOut ?? moment.secondOfDay
+        let end = Int(countedEnd(record: record, now: Double(moment.secondOfDay), schedule: schedule))
         return WorkMath.worked(
             from: start, to: end, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd
         )
     }
 
     /// Seconds that count toward earnings, fractional for live ticking.
-    /// Clocked in: actual span (overtime keeps counting, clock-out freezes).
+    /// Clocked in: actual span, but frozen at the scheduled clock-out
+    /// time unless overtime is explicitly confirmed (see countedEnd).
     /// Not clocked in: auto-accrue from the scheduled start until clock-out
     /// time, so setting a salary shows a moving amount without requiring a
     /// punch first -- previously this was hard-zero and looked broken.
     static func earnedWorkedSeconds(moment: Moment, record raw: DayRecord, schedule: Schedule) -> Double {
         let record = raw.rolled(to: moment.dayKey)
         if let start = record.clockIn {
-            let end = record.clockOut.map(Double.init) ?? moment.fractionalSecondOfDay
+            let end = countedEnd(record: record, now: moment.fractionalSecondOfDay, schedule: schedule)
             return WorkMath.worked(from: Double(start), to: end, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd)
         }
         guard let start = schedule.nominalStart else { return 0 }
@@ -103,7 +113,7 @@ enum StageEngine {
         } else if worked >= schedule.workSeconds {
             hours = ("已满 \(amount)", false)
         } else {
-            let end = record.clockOut ?? now
+            let end = Int(countedEnd(record: record, now: Double(now), schedule: schedule))
             let need = schedule.workSeconds - worked
             let remain = WorkMath.wallClock(
                 now: end, need: need, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd
@@ -239,7 +249,7 @@ enum StageEngine {
         case .celebrate:
             return "\(schedule.offText) 到点 · 未打下班卡"
         case .overdue:
-            return "\(schedule.offText) 已过 · 未打下班卡"
+            return record.overtimeConfirmed ? "加班中 · 金额继续累计" : "\(schedule.offText) 已过 · 金额已停"
         case .quotaFull:
             return "已满 \(amount) · 未打下班卡"
         case .lunch:

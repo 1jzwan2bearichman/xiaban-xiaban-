@@ -22,12 +22,13 @@ private func moment(_ weekday: Int, _ time: String) -> Moment {
     Moment(year: 2026, month: 12, day: 10, weekday: weekday, secondOfDay: clock(time))
 }
 
-private func record(_ inn: String? = nil, _ out: String? = nil, makeup: Bool = false) -> DayRecord {
+private func record(_ inn: String? = nil, _ out: String? = nil, makeup: Bool = false, overtime: Bool = false) -> DayRecord {
     DayRecord(
         day: DayKey(year: 2026, month: 12, day: 10),
         clockIn: inn.map(clock),
         clockOut: out.map(clock),
-        makeup: makeup
+        makeup: makeup,
+        overtimeConfirmed: overtime
     )
 }
 
@@ -72,7 +73,7 @@ private func checkMockup() {
 
     let lunch = show(3, "12:30:00", inn: "08:45:00")
     expect(lunch.stage == .lunch && lunch.hoursValue == "05:15:00" && lunch.offValue == "06:00:00", "12:30 lunch")
-    expect(lunch.workedLine == "今日已上 03:15" && lunch.pill == "午休中 · 工时暂停" && lunch.stage.copyKey == "lunch", "lunch has copy")
+    expect(lunch.workedLine == "今日已上 03:15" && lunch.pill == "午休中 · 工时暂停" && lunch.stage.copyKey == nil, "lunch has no copy")
     let lunchLater = show(3, "12:45:00", inn: "08:45:00")
     expect(lunchLater.workedLine == "今日已上 03:15", "lunch pauses worked time")
 
@@ -95,12 +96,12 @@ private func checkMockup() {
     expect(show(3, "18:30:09", inn: "08:45:00").stage == .celebrate, "celebration lasts 10 seconds")
     expect(show(3, "18:30:10", inn: "08:45:00").stage == .overdue, "celebration ends at 10 seconds")
     let overdue = show(3, "18:40:00", inn: "08:45:00")
-    expect(overdue.stage == .overdue && overdue.offValue == "00:00:00" && overdue.workedLine == "今日已上 08:55", "18:40 still clocked in")
-    expect(overdue.pill == "18:30 已过 · 未打下班卡" && overdue.stage.copyKey == "eight_hours_done", "overdue copy")
+    expect(overdue.stage == .overdue && overdue.offValue == "00:00:00" && overdue.workedLine == "今日已上 08:45", "18:40 frozen at clock-out time")
+    expect(overdue.pill == "18:30 已过 · 金额已停" && overdue.stage.copyKey == "eight_hours_done", "overdue copy")
 
     let done = show(3, "18:36:00", inn: "08:45:00", out: "18:32:00")
     expect(done.stage == .clockedOut && done.hoursValue == "已满 8 小时" && done.offValue == "已到点", "clocked out")
-    expect(done.workedLine == "今日已上 08:47" && done.pill == "已打下班卡 18:32", "clocked out labels")
+    expect(done.workedLine == "今日已上 08:45" && done.pill == "已打下班卡 18:32", "clocked out labels frozen without overtime")
 
     let rest = show(3, "18:40:00")
     expect(rest.stage == .missedDayRest && rest.hoursValue == "未开始" && rest.offValue == "已到点", "missed day")
@@ -114,9 +115,9 @@ private func checkMockup() {
 private func checkMakeupAndSettings() {
     let atBell = show(3, "18:30:00", inn: "09:30:00", makeup: true)
     expect(atBell.stage == .overdue && atBell.offValue == "已到点" && atBell.workedLine == "今日已上 08:00", "make-up at 18:30")
-    expect(atBell.hoursValue == "已满 8 小时" && atBell.pill == "18:30 已过 · 未打下班卡", "make-up pill")
+    expect(atBell.hoursValue == "已满 8 小时" && atBell.pill == "18:30 已过 · 金额已停", "make-up pill")
     let later = show(3, "18:40:00", inn: "09:30:00", makeup: true)
-    expect(later.workedLine == "今日已上 08:10" && later.offValue == "已到点", "make-up keeps counting after the bell")
+    expect(later.workedLine == "今日已上 08:00" && later.offValue == "已到点", "make-up frozen after the bell")
 
     let makeup = StageEngine.tap(moment: moment(3, "18:40:00"), record: record(), schedule: standard)
     expect(makeup.kind == .makeup && makeup.record.clockIn == clock("09:30") && makeup.record.makeup, "tap on rest backdates to 09:30")
@@ -135,7 +136,7 @@ private func checkMakeupAndSettings() {
     expect(StageEngine.tap(moment: moment(6, "11:00:00"), record: record(), schedule: standard).kind == .pokeSleep, "weekend tap is a poke")
     let restDay = StageEngine.present(moment: moment(3, "10:00:00"), record: record(), schedule: standard, restDay: true)
     expect(restDay.stage == .weekendSleep && restDay.isRestDay && restDay.weekendTitle == "休息日快乐" && restDay.pill == "今天休息 · 不用打卡", "marked rest day sleeps like weekend")
-    expect(StageEngine.summary(restDay, schedule: standard) == "今天休息", "rest day summary")
+    expect(StageEngine.summary(restDay, schedule: standard) == "今天休息 · 团子在睡觉", "rest day summary")
     expect(StageEngine.tap(moment: moment(3, "10:00:00"), record: record(), schedule: standard, restDay: true).kind == .pokeSleep, "rest day tap is a poke, not a clock-in")
 
     let yesterday = DayRecord(day: DayKey(year: 2026, month: 12, day: 9), clockIn: clock("22:00"), clockOut: nil, makeup: false)
@@ -182,12 +183,12 @@ private func checkCopy() {
     expect(catalog.pool(stage: .quotaFull, weekday: 3).first == "八小时满了，钟却还不放人。", "quota copy")
     expect(catalog.pool(stage: .overdue, weekday: 3).contains("八小时满了，钟却还不放人。"), "overdue shares the quota copy")
     expect(catalog.pool(stage: .celebrate, weekday: 3).first == "18:30，下班！今天辛苦啦。", "celebration copy")
-    expect(catalog.pool(stage: .clockedOut, weekday: 3).first == "已下班，先躺为敬。", "clocked-out copy")
+    expect(catalog.pool(stage: .clockedOut, weekday: 3).first == "已下班，团子先躺为敬。", "clocked-out copy")
     expect(catalog.pool(stage: .notClockedIn, weekday: 3).first == "上班卡还没打哦，先戳一下。", "not-clocked-in copy")
     let monday = catalog.pool(stage: .working, weekday: 1)
     expect(monday.contains("周一嘛，慢慢进入状态。"), "Monday egg is in the early pool")
     expect(catalog.pool(stage: .working, weekday: 5).contains("周五了，胜利就在今晚。"), "Friday egg")
-    expect(catalog.pool(stage: .lunch, weekday: 3).count == 9, "lunch has nine lines")
+    expect(catalog.pool(stage: .lunch, weekday: 3).isEmpty, "lunch has no lines")
     expect(catalog.pool(stage: .missedDayRest, weekday: 3).isEmpty, "rest has no lines")
     expect(catalog.pool(stage: .working, weekday: 3).count == 10, "early has ten lines")
     if let line = catalog.pick(stage: .working, weekday: 3, avoiding: nil) {
@@ -195,11 +196,7 @@ private func checkCopy() {
     } else {
         expect(false, "working stage should pick a line")
     }
-    if let lunchLine = catalog.pick(stage: .lunch, weekday: 3, avoiding: nil) {
-        expect(catalog.pool(stage: .lunch, weekday: 3).contains(lunchLine), "lunch pick stays inside the lunch pool")
-    } else {
-        expect(false, "lunch stage should pick a line")
-    }
+    expect(catalog.pick(stage: .lunch, weekday: 3, avoiding: nil) == nil, "lunch picks nothing")
 }
 
 private func checkMenuBarClock() {
@@ -235,6 +232,12 @@ private func checkMenuBarClock() {
     expect(beforeStart == 0, "no earnings before scheduled start")
     let afterOff = StageEngine.earnedWorkedSeconds(moment: moment(3, "20:00:00"), record: record(), schedule: standard)
     expect(afterOff == 28800, "auto earnings stop at clock-out time")
+    // Clocked in but forgot to clock out: frozen at 18:30, sync with countdown.
+    let frozen = StageEngine.earnedWorkedSeconds(moment: moment(3, "18:31:00"), record: record("12:08:00"), schedule: standard)
+    let frozenLater = StageEngine.earnedWorkedSeconds(moment: moment(3, "20:00:00"), record: record("12:08:00"), schedule: standard)
+    expect(frozen == frozenLater && frozen == 19800, "clocked-in earnings freeze at clock-out time")
+    let overtime = StageEngine.earnedWorkedSeconds(moment: moment(3, "20:00:00"), record: record("12:08:00", overtime: true), schedule: standard)
+    expect(overtime == 25200, "confirmed overtime keeps counting")
 }
 
 @main

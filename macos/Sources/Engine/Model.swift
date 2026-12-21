@@ -219,6 +219,10 @@ struct DayRecord: Equatable, Codable {
     var clockOut: Int?
     /// True when today's clock-in was a make-up backdated to the nominal start.
     var makeup: Bool
+    /// Explicit "I'm working overtime" confirmation. Without it earnings
+    /// freeze at the scheduled clock-out time even if still clocked in,
+    /// so forgetting to clock out does not keep the amount rising.
+    var overtimeConfirmed: Bool = false
 
     static func empty(on day: DayKey) -> DayRecord {
         DayRecord(day: day, clockIn: nil, clockOut: nil, makeup: false)

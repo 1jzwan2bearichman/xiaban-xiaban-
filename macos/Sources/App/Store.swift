@@ -22,6 +22,8 @@ struct PersistedState: Codable {
     var restDay: String?
     /// Capsule copy rotation on/off. Optional: older saves default on.
     var copyRotation: Bool?
+    /// Explicit overtime confirmation for today. Optional: older saves lack it.
+    var overtimeConfirmed: Bool?
 
     static let empty = PersistedState(
         startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
@@ -33,12 +35,12 @@ struct PersistedState: Codable {
     private enum CodingKeys: String, CodingKey {
         case startHour, startMinute, offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
         case day, clockIn, clockOut, makeup
-        case announcedDay, announcedStage, originX, originY, restDay, copyRotation
+        case announcedDay, announcedStage, originX, originY, restDay, copyRotation, overtimeConfirmed
     }
 
     init(startHour: Int?, startMinute: Int?, offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
          day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
-         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil, copyRotation: Bool? = nil) {
+         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil, copyRotation: Bool? = nil, overtimeConfirmed: Bool? = nil) {
         self.startHour = startHour
         self.startMinute = startMinute
         self.offHour = offHour
@@ -57,6 +59,7 @@ struct PersistedState: Codable {
         self.originY = originY
         self.restDay = restDay
         self.copyRotation = copyRotation
+        self.overtimeConfirmed = overtimeConfirmed
     }
 
     init(from decoder: Decoder) throws {
@@ -80,6 +83,7 @@ struct PersistedState: Codable {
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         restDay = try c.decodeIfPresent(String.self, forKey: .restDay)
         copyRotation = try c.decodeIfPresent(Bool.self, forKey: .copyRotation)
+        overtimeConfirmed = try c.decodeIfPresent(Bool.self, forKey: .overtimeConfirmed)
     }
 }
 
@@ -153,7 +157,7 @@ final class AppStore {
         var clockOut = sane(state.clockOut)
         if let clockIn, let out = clockOut, out < clockIn { clockOut = nil }
         if clockIn == nil { clockOut = nil }
-        return DayRecord(day: day, clockIn: clockIn, clockOut: clockOut, makeup: state.makeup && clockIn != nil)
+        return DayRecord(day: day, clockIn: clockIn, clockOut: clockOut, makeup: state.makeup && clockIn != nil, overtimeConfirmed: (state.overtimeConfirmed ?? false) && clockIn != nil)
             .rolled(to: today)
     }
 
@@ -170,6 +174,7 @@ final class AppStore {
         state.clockIn = record.clockIn
         state.clockOut = record.clockOut
         state.makeup = record.makeup
+        state.overtimeConfirmed = record.overtimeConfirmed
         state.announcedDay = announcedDay
         state.announcedStage = announcedStage?.rawValue
         if let origin {

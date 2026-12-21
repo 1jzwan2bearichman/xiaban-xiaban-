@@ -8,6 +8,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let clockItem = NSMenuItem(title: "打上班卡", action: nil, keyEquivalent: "")
     private let undoItem = NSMenuItem(title: "撤销打卡", action: nil, keyEquivalent: "")
     private let restItem = NSMenuItem(title: "今天休息", action: nil, keyEquivalent: "")
+    private let overtimeItem = NSMenuItem(title: "确认加班（金额继续涨）", action: nil, keyEquivalent: "")
     private var shownStatus = ""
     private var shownClock = ""
     private var shownStyle: StatusBarStyle?
@@ -40,6 +41,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         undoItem.action = #selector(undoTapped)
         undoItem.target = self
         menu.addItem(undoItem)
+        overtimeItem.action = #selector(overtimeTapped)
+        overtimeItem.target = self
+        menu.addItem(overtimeItem)
         restItem.action = #selector(restTapped)
         restItem.target = self
         menu.addItem(restItem)
@@ -111,6 +115,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             clockItem.isEnabled = false
         }
         undoItem.isHidden = !session.canUndoTap(now: now)
+        overtimeItem.isHidden = !session.canConfirmOvertime(now: now)
+        overtimeItem.isEnabled = true
         undoItem.isEnabled = true
         let moment = Moment(date: now)
         restItem.state = session.isRestDay(moment) ? .on : .off
@@ -151,6 +157,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     @objc private func undoTapped() {
         session.undoLastTap(now: Date())
+        refresh()
+    }
+
+    @objc private func overtimeTapped() {
+        session.confirmOvertime(now: Date())
         refresh()
     }
 

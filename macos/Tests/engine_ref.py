@@ -218,7 +218,7 @@ COPY_KEY = {
 }
 
 
-def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
+def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False, overtime=False):
     current = stage(weekday, now, clock_in, clock_out, makeup, schedule, rest_day)
     phrase = amount(schedule.work)
     if current == "weekendSleep":
@@ -236,6 +236,8 @@ def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_
         hours = "未开始"
     else:
         end = clock_out if clock_out is not None else now
+        if not overtime:
+            end = min(end, schedule.off)
         done = worked(clock_in, end)
         if done >= schedule.work:
             hours = f"已满 {phrase}"
@@ -253,7 +255,7 @@ def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_
         "missedDayRest": f"未打卡 · 已过 {schedule.off_text}",
         "notClockedIn": "未打卡",
         "celebrate": f"{schedule.off_text} 到点 · 未打下班卡",
-        "overdue": f"{schedule.off_text} 已过 · 未打下班卡",
+        "overdue": "加班中 · 金额继续累计" if overtime else f"{schedule.off_text} 已过 · 金额已停",
         "quotaFull": f"已满 {phrase} · 未打下班卡",
         "lunch": "午休中 · 工时暂停",
         "lastHour": f"工作中 · {hm(clock_in or 0)} 上班",

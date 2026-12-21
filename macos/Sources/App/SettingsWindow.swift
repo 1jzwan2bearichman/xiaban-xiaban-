@@ -134,7 +134,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
         hintLabel.preferredMaxLayoutWidth = 460
-        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到分实时跳动；打卡后按实际时间算，加班继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
+        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到分实时跳动；打卡后按实际时间算；到下班时间金额自动停，真加班在菜单栏点「确认加班」才继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
         errorLabel.font = NSFont.systemFont(ofSize: 12)
         errorLabel.textColor = .systemRed
         errorLabel.maximumNumberOfLines = 2

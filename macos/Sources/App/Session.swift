@@ -280,6 +280,27 @@ final class Session {
         return isRestDay(moment) || !schedule.isWorkday(moment.weekday)
     }
 
+    /// Past clock-out, still clocked in, overtime not yet confirmed:
+    /// earnings are frozen; the menu offers to confirm real overtime.
+    func canConfirmOvertime(now: Date) -> Bool {
+        let moment = Moment(date: now)
+        let today = record.rolled(to: moment.dayKey)
+        return today.isClockedIn && !today.overtimeConfirmed
+            && moment.secondOfDay >= schedule.offSeconds
+            && !isResting(now: now)
+    }
+
+    var isOvertimeConfirmed: Bool { record.overtimeConfirmed }
+
+    func confirmOvertime(now: Date) {
+        let moment = Moment(date: now)
+        record = record.rolled(to: moment.dayKey)
+        guard record.isClockedIn else { return }
+        record.overtimeConfirmed = true
+        tick(now: now)
+        persist()
+    }
+
     func toggleRestToday(now: Date) {
         let moment = Moment(date: now)
         restDay = isRestDay(moment) ? nil : moment.dayKey
