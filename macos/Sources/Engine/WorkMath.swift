@@ -28,6 +28,14 @@ enum WorkMath {
         return max(0, (end - start) - overlap(start, end, lunchStart, lunchEnd))
     }
 
+    /// Fractional variant so earnings can tick smoothly between whole seconds.
+    static func worked(from start: Double, to end: Double, lunchStart: Int, lunchEnd: Int) -> Double {
+        guard end > start else { return 0 }
+        let lo = max(start, Double(lunchStart))
+        let hi = min(end, Double(lunchEnd))
+        return max(0, (end - start) - max(0, hi - lo))
+    }
+
     /// Clock-out that makes counted work, excluding lunch, equal `work`. Nil if it is not the same day.
     static func clockOut(start: Int, work: Int, lunchStart: Int, lunchEnd: Int) -> Int? {
         guard work > 0, start >= 0, start < 24 * 3600 else { return nil }

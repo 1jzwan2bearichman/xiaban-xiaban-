@@ -54,6 +54,22 @@ enum StageEngine {
         )
     }
 
+    /// Seconds that count toward earnings, fractional for live ticking.
+    /// Clocked in: actual span (overtime keeps counting, clock-out freezes).
+    /// Not clocked in: auto-accrue from the scheduled start until clock-out
+    /// time, so setting a salary shows a moving amount without requiring a
+    /// punch first -- previously this was hard-zero and looked broken.
+    static func earnedWorkedSeconds(moment: Moment, record raw: DayRecord, schedule: Schedule) -> Double {
+        let record = raw.rolled(to: moment.dayKey)
+        if let start = record.clockIn {
+            let end = record.clockOut.map(Double.init) ?? moment.fractionalSecondOfDay
+            return WorkMath.worked(from: Double(start), to: end, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd)
+        }
+        guard let start = schedule.nominalStart else { return 0 }
+        let end = min(moment.fractionalSecondOfDay, Double(schedule.offSeconds))
+        return WorkMath.worked(from: Double(start), to: end, lunchStart: Schedule.lunchStart, lunchEnd: Schedule.lunchEnd)
+    }
+
     static func present(moment: Moment, record raw: DayRecord, schedule: Schedule, restDay: Bool = false) -> Presentation {
         let record = raw.rolled(to: moment.dayKey)
         let stage = stage(moment: moment, record: record, schedule: schedule, restDay: restDay)
@@ -109,6 +125,13 @@ enum StageEngine {
         }
 
         let pill = pillText(stage: stage, record: record, schedule: schedule, amount: amount)
+        let earnedSeconds = earnedWorkedSeconds(moment: moment, record: record, schedule: schedule)
+        let earnedAmount = ClockFormat.earnedAmount(
+            workedSeconds: earnedSeconds, quota: schedule.workSeconds,
+            monthlyCents: schedule.monthlySalaryCents
+        )
+        let progress = schedule.workSeconds > 0
+            ? min(1, max(0, earnedSeconds / Double(schedule.workSeconds))) : 0
         return Presentation(
             stage: stage,
             accent: accent(stage),
@@ -120,12 +143,9 @@ enum StageEngine {
             offValue: offField.0,
             offNumeric: offField.1,
             workedLine: "今日已上 \(ClockFormat.hm(worked))",
-            earnedLine: ClockFormat.earnedLine(
-                worked: record.clockIn == nil ? 0 : worked,
-                quota: schedule.workSeconds,
-                monthlyCents: schedule.monthlySalaryCents,
-                currency: schedule.currency
-            ),
+            earnedLine: "今日已赚 \(ClockFormat.earnedText(amount: earnedAmount, currency: schedule.currency))",
+            earnedAmount: earnedAmount,
+            progress: progress,
             pill: pill,
             weekendTitle: nil
         )

@@ -253,12 +253,22 @@ final class Session {
         if isRestDay(moment) { return "休息" }
         if !schedule.isWorkday(moment.weekday) { return "周末" }
         let today = record.rolled(to: moment.dayKey)
+        if schedule.statusBarStyle == .earned {
+            // Fractional + auto-accrual from scheduled start: the amount
+            // visibly ticks at four decimals even before any punch.
+            let seconds = StageEngine.earnedWorkedSeconds(moment: moment, record: today, schedule: schedule)
+            let amount = ClockFormat.earnedAmount(
+                workedSeconds: seconds, quota: schedule.workSeconds,
+                monthlyCents: schedule.monthlySalaryCents
+            )
+            return ClockFormat.earnedText(amount: amount, currency: schedule.currency)
+        }
         let worked = StageEngine.workedSeconds(moment: moment, record: today, schedule: schedule)
         return ClockFormat.statusBarText(
             style: schedule.statusBarStyle,
             now: moment.secondOfDay,
             off: schedule.offSeconds,
-            worked: today.clockIn == nil ? 0 : worked,
+            worked: worked,
             quota: schedule.workSeconds,
             monthlyCents: schedule.monthlySalaryCents,
             currency: schedule.currency
