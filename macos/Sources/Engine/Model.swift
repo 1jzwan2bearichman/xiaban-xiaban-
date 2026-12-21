@@ -354,11 +354,11 @@ enum ClockFormat {
         return Double(monthlyCents) / 100 * workedSeconds / (payDaysPerMonth * Double(quota))
     }
 
-    /// Four decimals: at a typical salary the last digits visibly tick
-    /// several times a second, which is the point. Monospaced fonts keep
+    /// Two decimals (to the cent): at a typical salary the cent digit
+    /// still visibly ticks about once a second. Monospaced fonts keep
     /// the width fixed so nothing jitters.
     static func earnedText(amount: Double, currency: Currency = .cny) -> String {
-        String(format: "%@%.4f", currency.symbol, max(0, amount))
+        String(format: "%@%.2f", currency.symbol, max(0, amount))
     }
 
     static func earnedLine(worked: Int, quota: Int, monthlyCents: Int, currency: Currency = .cny) -> String {

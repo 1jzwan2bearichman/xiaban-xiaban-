@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `.common` mode so it does not run while a menu is tracking.
     private func frame() {
         let now = Date()
-        // 0.1s: four-decimal earnings tick visibly in menu bar and widget.
+        // 0.1s: cent-level earnings tick visibly in menu bar and widget.
         if now.timeIntervalSince(lastLogic) >= 0.1 {
             lastLogic = now
             session.tick(now: now)

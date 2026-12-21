@@ -310,7 +310,7 @@ final class WidgetView: NSView {
                 baselineLeft: CGPoint(x: x, y: WidgetMetrics.timeBaseline),
                 font: fitted, stroke: 0
             )
-            // Earned: label quiet, amount in accent, four decimals ticking.
+            // Earned: label quiet, amount in accent, two decimals ticking.
             let amount = ClockFormat.earnedText(amount: presentation.earnedAmount, currency: session.schedule.currency)
             TextDraw.string(
                 "今日已赚",
