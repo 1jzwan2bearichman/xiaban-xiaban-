@@ -96,8 +96,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             frameTimer = nil
             return
         }
-        // 30 fps only while the widget is on screen. Tolerance stays small so blinks
-        // and the jelly pop don't stutter. The covered-window timer uses a looser tolerance.
+        // 30 fps only while the widget is on screen. Tolerance stays small so the status-dot
+        // breathing stays smooth. The covered-window timer uses a looser tolerance.
         let interval = override ?? (1.0 / 30.0)
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             self?.frame()
@@ -156,8 +156,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
         }
-        // Only the visible card counts; the transparent right strip of the
-        // 420pt window must let clicks through to the desktop.
+        // Only the capsule window counts; clicks elsewhere on the
+        // desktop must pass through.
         let interactive = NSRect(
             x: panel.frame.minX, y: panel.frame.minY,
             width: WidgetMetrics.interactiveWidth, height: panel.frame.height
