@@ -22,25 +22,25 @@ struct BlobPose {
 }
 
 enum WidgetMetrics {
-    /// Compact card. The blob sits in the top-left, about the size of a chat avatar.
-    /// The countdown is to its right, not centered against a large circle.
-    static let size = NSSize(width: 420, height: 146)
-    /// Widest visible content (copy line at full jelly scale ends near x=335).
-    /// The transparent strip right of this must not intercept clicks.
-    static let interactiveWidth: CGFloat = 352
-    static let blobRadius: CGFloat = 16
-    static let blob = CGPoint(x: 32, y: 40)
-    static let hitRadius: CGFloat = 26
-    /// Eyes and the body were drawn for a 62 pt radius. Drawing scales down to `blobRadius`.
+    /// Minimal premium card: small footprint, big monospaced numbers,
+    /// blob as a quiet accent in the corner.
+    static let size = NSSize(width: 348, height: 158)
+    static let interactiveWidth: CGFloat = 348
+    static let cardInset: CGFloat = 6
+    static let cardRadius: CGFloat = 24
+    static let blobRadius: CGFloat = 21
+    static let blob = CGPoint(x: 44, y: 46)
+    static let hitRadius: CGFloat = 30
     static let designRadius: CGFloat = 62
-    static let leftValueX: CGFloat = 68
-    static let leftLabelX: CGFloat = 80
-    static let labelBaseline: CGFloat = 32
-    static let timeBaseline: CGFloat = 70
-    static let phraseBaseline: CGFloat = 66
-    static let workedBaseline: CGFloat = 108
-    static let copyBaseline: CGFloat = 134
-    static let weekendBaseline: CGFloat = 58
+    static let leftValueX: CGFloat = 82
+    static let leftLabelX: CGFloat = 82
+    static let labelBaseline: CGFloat = 36
+    static let timeBaseline: CGFloat = 76
+    static let phraseBaseline: CGFloat = 72
+    static let workedBaseline: CGFloat = 118
+    static let copyBaseline: CGFloat = 140
+    static let weekendBaseline: CGFloat = 70
+    static let progressY: CGFloat = 130
 }
 
 enum Palette {
@@ -215,13 +215,14 @@ enum TextDraw {
         baselineLeft: CGPoint,
         font: NSFont,
         alpha: CGFloat = 1,
-        stroke: CGFloat = 2
+        stroke: CGFloat = 2,
+        color: NSColor = .white
     ) {
         guard !text.isEmpty, alpha > 0.01 else { return }
         let shadow = textShadow
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: NSColor.white.withAlphaComponent(alpha),
+            .foregroundColor: color.withAlphaComponent(alpha),
             // Design review: the old black stroke + shadow greyed the thin
             // strokes and made small text look fuzzy. Keep only a hairline
             // edge for light wallpapers; font sizes and positions unchanged.

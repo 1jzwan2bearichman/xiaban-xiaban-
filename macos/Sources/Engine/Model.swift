@@ -7,6 +7,8 @@ struct Moment: Equatable {
     var day: Int
     var weekday: Int
     var secondOfDay: Int
+    /// secondOfDay plus sub-second part, for smoothly ticking earnings.
+    var fractionalSecondOfDay: Double = 0
 
     var dayKey: DayKey { DayKey(year: year, month: month, day: day) }
 
@@ -16,6 +18,7 @@ struct Moment: Equatable {
         self.day = day
         self.weekday = weekday
         self.secondOfDay = secondOfDay
+        self.fractionalSecondOfDay = Double(secondOfDay)
     }
 
     init(date: Date, calendar: Calendar = .current) {
@@ -31,6 +34,8 @@ struct Moment: Equatable {
                 + c.component(.minute, from: date) * 60
                 + c.component(.second, from: date)
         )
+        let startOfDay = c.startOfDay(for: date)
+        self.fractionalSecondOfDay = date.timeIntervalSince(startOfDay)
     }
 }
 
@@ -283,6 +288,10 @@ struct Presentation: Equatable {
     var offNumeric: Bool
     var workedLine: String
     var earnedLine: String
+    /// Earned amount in currency units (not cents), fractional for live ticking.
+    var earnedAmount: Double = 0
+    /// Day progress 0...1 for the thin progress bar.
+    var progress: Double = 0
     var pill: String
     /// Weekend replaces the two countdowns with this title.
     var weekendTitle: String?
@@ -316,8 +325,8 @@ enum ClockFormat {
         case .worked:
             return hms(max(0, worked))
         case .earned:
-            let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
-            return "\(currency.symbol)\(yuanText(cents))"
+            let amount = earnedAmount(workedSeconds: Double(worked), quota: quota, monthlyCents: monthlyCents)
+            return earnedText(amount: amount, currency: currency)
         }
     }
 
@@ -339,9 +348,22 @@ enum ClockFormat {
         return String(format: "%@%d.%02d", sign, absolute / 100, absolute % 100)
     }
 
+    /// Earned amount in currency units from fractional worked seconds.
+    static func earnedAmount(workedSeconds: Double, quota: Int, monthlyCents: Int) -> Double {
+        guard monthlyCents > 0, quota > 0, workedSeconds > 0 else { return 0 }
+        return Double(monthlyCents) / 100 * workedSeconds / (payDaysPerMonth * Double(quota))
+    }
+
+    /// Four decimals: at a typical salary the last digits visibly tick
+    /// several times a second, which is the point. Monospaced fonts keep
+    /// the width fixed so nothing jitters.
+    static func earnedText(amount: Double, currency: Currency = .cny) -> String {
+        String(format: "%@%.4f", currency.symbol, max(0, amount))
+    }
+
     static func earnedLine(worked: Int, quota: Int, monthlyCents: Int, currency: Currency = .cny) -> String {
-        let cents = earnedCents(worked: worked, quota: quota, monthlyCents: monthlyCents)
-        return "今日已赚 \(currency.symbol)\(yuanText(cents))"
+        let amount = earnedAmount(workedSeconds: Double(worked), quota: quota, monthlyCents: monthlyCents)
+        return "今日已赚 \(earnedText(amount: amount, currency: currency))"
     }
 
     static func amount(_ seconds: Int) -> String {

@@ -65,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `.common` mode so it does not run while a menu is tracking.
     private func frame() {
         let now = Date()
-        if now.timeIntervalSince(lastLogic) >= 0.25 {
+        // 0.1s: four-decimal earnings tick visibly in menu bar and widget.
+        if now.timeIntervalSince(lastLogic) >= 0.1 {
             lastLogic = now
             session.tick(now: now)
             status.refresh()
@@ -73,18 +74,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let visible = panel.occlusionState.contains(.visible)
         let timerInterval = frameTimer?.timeInterval ?? 0
         if !visible {
-            // Covered by other windows: wake about twice a second, don't redraw, don't take clicks.
-            if let view = panel.contentView as? WidgetView, !view.isInteracting, !panel.ignoresMouseEvents {
-                panel.ignoresMouseEvents = true
-            }
-            // 0.2s, not 0.5s: the 0.25s logic gate still passes about four
-            // times a second, so menu-bar seconds keep ticking while the
-            // widget itself is covered. Still no redraw.
-            if timerInterval != 0.2 { startFrameTimer(interval: 0.2) }
+            // Covered: don't redraw, but STILL poll the pointer for
+            // click-through. The old code forced ignoresMouseEvents=true
+            // here, and a desktop-level panel often reports occluded, so
+            // the widget could never be dragged or tapped at all.
+            updateClickThrough()
+            if timerInterval != 0.05 { startFrameTimer(interval: 0.05) }
             return
         }
         updateClickThrough()
-        if timerInterval >= 0.2 {
+        if timerInterval >= 0.05 {
             startFrameTimer()
             return
         }

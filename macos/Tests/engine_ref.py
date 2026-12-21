@@ -99,8 +99,18 @@ def yuan_text(cents):
     return f"{sign}{absolute // 100}.{absolute % 100:02d}"
 
 
+def earned_amount(worked_seconds, quota, monthly_cents):
+    if monthly_cents <= 0 or quota <= 0 or worked_seconds <= 0:
+        return 0.0
+    return monthly_cents / 100 * worked_seconds / (PAY_DAYS * quota)
+
+
+def earned_text(amount, symbol="¥"):
+    return f"{symbol}{max(0.0, amount):.4f}"
+
+
 def earned_line(worked, quota, monthly_cents, symbol="¥"):
-    return f"今日已赚 {symbol}{yuan_text(earned_cents(worked, quota, monthly_cents))}"
+    return f"今日已赚 {earned_text(earned_amount(worked, quota, monthly_cents), symbol)}"
 
 
 def status_bar_text(style, now, off, worked_seconds, quota, monthly_cents, symbol="¥", resting=None):
@@ -114,7 +124,7 @@ def status_bar_text(style, now, off, worked_seconds, quota, monthly_cents, symbo
         return hms(max(0, off - now))
     if style == "worked":
         return hms(max(0, worked_seconds))
-    return f"{symbol}{yuan_text(earned_cents(worked_seconds, quota, monthly_cents))}"
+    return earned_text(earned_amount(worked_seconds, quota, monthly_cents), symbol)
 
 
 def amount(seconds):

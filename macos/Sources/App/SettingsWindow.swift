@@ -102,7 +102,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
         hintLabel.preferredMaxLayoutWidth = 460
-        hintLabel.stringValue = "改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
+        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到小数点后四位实时跳动；打卡后按实际时间算，加班继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
         errorLabel.font = NSFont.systemFont(ofSize: 12)
         errorLabel.textColor = .systemRed
         errorLabel.maximumNumberOfLines = 2
@@ -122,16 +122,21 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         footnote.maximumNumberOfLines = 0
         footnote.preferredMaxLayoutWidth = 420
 
+        let header = NSTextField(labelWithString: "下班倒计时")
+        header.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
+        let subheader = NSTextField(labelWithString: "极简卡片 · 大数字 · 今日已赚实时跳动")
+        subheader.font = NSFont.systemFont(ofSize: 12)
+        subheader.textColor = .secondaryLabelColor
         let done = NSButton(title: "完成", target: self, action: #selector(close))
         done.bezelStyle = .rounded
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 10
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -222,6 +227,15 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         offMinuteField.stringValue = String(format: "%02d", offMinute.integerValue)
         workHourField.stringValue = "\(workHour.integerValue)"
         workMinuteField.stringValue = "\(workMinute.integerValue)"
+    }
+
+    /// Salary applies as you type, so the menu-bar amount starts moving
+    /// immediately instead of waiting for focus loss / Return.
+    func controlTextDidChange(_ obj: Notification) {
+        if obj.object as AnyObject? === salaryField,
+           salaryCents(from: salaryField.stringValue) != nil {
+            commitSalary()
+        }
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {

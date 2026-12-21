@@ -47,6 +47,10 @@ final class WidgetView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    override func resetCursorRects() {
+        addCursorRect(NSRect(x: 0, y: 0, width: WidgetMetrics.interactiveWidth, height: bounds.height), cursor: .openHand)
+    }
+
     override func mouseDown(with event: NSEvent) {
         dragScreen = NSEvent.mouseLocation
         frameOrigin = window?.frame.origin
@@ -63,9 +67,9 @@ final class WidgetView: NSView {
         // 6pt threshold: a click on the blob that wobbles a few points is a
         // tap, not a drag. Past the threshold, subtract it so the card does
         // not jump by the threshold amount when the drag starts.
-        if distance > 6 { dragged = true }
+        if distance > 3 { dragged = true }
         if dragged, distance > 0 {
-            let excess = distance - 6
+            let excess = distance - 3
             let target = NSPoint(
                 x: origin.x + dx / distance * excess,
                 y: origin.y + dy / distance * excess
@@ -98,8 +102,9 @@ final class WidgetView: NSView {
         let now = Date()
         let time = now.timeIntervalSinceReferenceDate
         let pose = makePose(session: session, now: now, time: time)
+        drawCard(accent: session.presentation.accent)
         BlobArtist.draw(center: WidgetMetrics.blob, pose: pose, time: time)
-        drawReadout(session.presentation, pop: session.pop, now: now)
+        drawReadout(session.presentation, pop: session.pop, now: now, session: session)
     }
 
     private func makePose(session: Session, now: Date, time: TimeInterval) -> BlobPose {
@@ -242,83 +247,110 @@ final class WidgetView: NSView {
         return base
     }
 
-    private func drawReadout(_ presentation: Presentation, pop: CopyPop?, now: Date) {
+    /// Frosted dark card: soft shadow, hairline border, subtle top sheen.
+    /// Restraint is the style -- one accent colour, lots of air.
+    private func drawCard(accent: Accent) {
+        let rect = bounds.insetBy(dx: WidgetMetrics.cardInset, dy: WidgetMetrics.cardInset)
+        let path = NSBezierPath(roundedRect: rect, xRadius: WidgetMetrics.cardRadius, yRadius: WidgetMetrics.cardRadius)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+        shadow.shadowBlurRadius = 18
+        shadow.shadowOffset = NSSize(width: 0, height: -6)
+        shadow.set()
+        NSColor(hex: 0x14161A, alpha: 0.82).setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        // Vertical sheen, clipped to the card.
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+        if let gradient = NSGradient(colors: [
+            NSColor.white.withAlphaComponent(0.10),
+            NSColor.white.withAlphaComponent(0.0),
+        ]) {
+            gradient.draw(in: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 0.55), angle: -90)
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        Palette.color(accent).withAlphaComponent(0.22).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+    }
+
+    private func drawReadout(_ presentation: Presentation, pop: CopyPop?, now: Date, session: Session) {
+        let accent = Palette.color(presentation.accent)
+        let x = WidgetMetrics.leftValueX
         if let title = presentation.weekendTitle {
             TextDraw.string(
                 title,
-                baselineLeft: CGPoint(x: WidgetMetrics.leftValueX, y: WidgetMetrics.weekendBaseline),
-                font: TextDraw.rounded(32, .semibold),
-                stroke: 2.4
+                baselineLeft: CGPoint(x: x, y: WidgetMetrics.weekendBaseline),
+                font: TextDraw.rounded(30, .semibold), stroke: 0
+            )
+            TextDraw.string(
+                presentation.pill,
+                baselineLeft: CGPoint(x: x, y: WidgetMetrics.weekendBaseline + 28),
+                font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                alpha: 0.55, stroke: 0
             )
         } else {
-            let labelFont = NSFont.systemFont(ofSize: 12, weight: .medium)
-            let timeFont = TextDraw.rounded(32, .semibold)
-            let phraseFont = TextDraw.rounded(24, .semibold)
-            drawColumn(
-                label: presentation.offLabel,
-                value: presentation.offValue,
-                numeric: presentation.offNumeric,
-                labelX: WidgetMetrics.leftLabelX,
-                valueX: WidgetMetrics.leftValueX,
-                dot: .white,
-                labelFont: labelFont,
-                timeFont: timeFont,
-                phraseFont: phraseFont,
-                maxWidth: WidgetMetrics.size.width - WidgetMetrics.leftValueX - 16
-            )
-            let earnedFont = NSFont.systemFont(ofSize: 14, weight: .semibold)
+            // Eyebrow label with a small accent dot.
+            let dot = NSRect(x: x, y: WidgetMetrics.labelBaseline - 8, width: 6, height: 6)
+            accent.setFill()
+            NSBezierPath(ovalIn: dot).fill()
             TextDraw.string(
-                presentation.earnedLine,
-                baselineLeft: CGPoint(x: WidgetMetrics.leftValueX, y: WidgetMetrics.workedBaseline),
-                font: earnedFont,
-                stroke: 1.4
+                presentation.offLabel,
+                baselineLeft: CGPoint(x: x + 12, y: WidgetMetrics.labelBaseline),
+                font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                alpha: 0.55, stroke: 0
             )
+            // Hero number: countdown, big and monospaced.
+            let heroFont = NSFont.monospacedDigitSystemFont(ofSize: 38, weight: .semibold)
+            let fitted = TextDraw.fitted(presentation.offValue, base: heroFont, maxWidth: bounds.width - x - 24)
+            TextDraw.string(
+                presentation.offValue,
+                baselineLeft: CGPoint(x: x, y: WidgetMetrics.timeBaseline),
+                font: fitted, stroke: 0
+            )
+            // Earned: label quiet, amount in accent, four decimals ticking.
+            let amount = ClockFormat.earnedText(amount: presentation.earnedAmount, currency: session.schedule.currency)
+            TextDraw.string(
+                "今日已赚",
+                baselineLeft: CGPoint(x: x, y: WidgetMetrics.workedBaseline),
+                font: NSFont.systemFont(ofSize: 11, weight: .semibold),
+                alpha: 0.55, stroke: 0
+            )
+            TextDraw.string(
+                amount,
+                baselineLeft: CGPoint(x: x + 52, y: WidgetMetrics.workedBaseline + 2),
+                font: NSFont.monospacedDigitSystemFont(ofSize: 19, weight: .semibold),
+                stroke: 0, color: accent
+            )
+            // Thin progress bar across the card foot.
+            let barX = WidgetMetrics.cardInset + 20
+            let barW = bounds.width - (WidgetMetrics.cardInset + 20) * 2
+            let track = NSBezierPath(
+                roundedRect: NSRect(x: barX, y: WidgetMetrics.progressY, width: barW, height: 3),
+                xRadius: 1.5, yRadius: 1.5
+            )
+            NSColor.white.withAlphaComponent(0.12).setFill()
+            track.fill()
+            if presentation.progress > 0 {
+                let fill = NSBezierPath(
+                    roundedRect: NSRect(x: barX, y: WidgetMetrics.progressY, width: max(3, barW * CGFloat(presentation.progress)), height: 3),
+                    xRadius: 1.5, yRadius: 1.5
+                )
+                accent.withAlphaComponent(0.9).setFill()
+                fill.fill()
+            }
         }
-
         if let pop, let jelly = jellyScale(now.timeIntervalSince(pop.start)) {
             drawJelly(pop.text, scale: jelly.0, alpha: jelly.1)
         }
     }
 
-    private func drawColumn(
-        label: String,
-        value: String,
-        numeric: Bool,
-        labelX: CGFloat,
-        valueX: CGFloat,
-        dot: NSColor,
-        labelFont: NSFont,
-        timeFont: NSFont,
-        phraseFont: NSFont,
-        maxWidth: CGFloat
-    ) {
-        let dotRect = CGRect(x: labelX - 12, y: WidgetMetrics.labelBaseline - 9, width: 6, height: 6)
-        NSColor(hex: 0x000000, alpha: 0.25).setFill()
-        NSBezierPath(ovalIn: dotRect.insetBy(dx: -1, dy: -1)).fill()
-        dot.setFill()
-        NSBezierPath(ovalIn: dotRect).fill()
-        TextDraw.string(
-            label,
-            baselineLeft: CGPoint(x: labelX, y: WidgetMetrics.labelBaseline),
-            font: labelFont,
-            alpha: 0.95,
-            stroke: 1.3
-        )
-        let base = numeric ? timeFont : phraseFont
-        let font = TextDraw.fitted(value, base: base, maxWidth: maxWidth)
-        let baseline = numeric ? WidgetMetrics.timeBaseline : WidgetMetrics.phraseBaseline
-        TextDraw.string(
-            value,
-            baselineLeft: CGPoint(x: valueX, y: baseline),
-            font: font,
-            stroke: numeric ? 2.6 : 2.0
-        )
-    }
-
     private func drawJelly(_ text: String, scale: CGFloat, alpha: CGFloat) {
         let font = NSFont.systemFont(ofSize: 14, weight: .medium)
         let width = TextDraw.width(text, font: font)
-        let x = WidgetMetrics.leftValueX
+        let x = WidgetMetrics.cardInset + 20
         let baseline = WidgetMetrics.copyBaseline
         let center = CGPoint(x: x + width / 2, y: baseline - font.capHeight / 2)
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -371,7 +403,9 @@ enum WidgetWindow {
         // Desktop-icon level: behind normal windows, and not over a fullscreen app.
         // fullScreenAuxiliary is intentionally absent.
         panel.isFloatingPanel = false
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)))
+        // One step above desktop icons (so Finder icons cannot swallow the
+        // drag), still far below normal windows.
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
