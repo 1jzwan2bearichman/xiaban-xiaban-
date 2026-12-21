@@ -9,6 +9,10 @@ final class WidgetView: NSView {
     var session: Session?
     var onMoved: ((NSPoint) -> Void)?
 
+    /// Animated capsule width: stretches for a long copy line, eases back.
+    private(set) var capsuleWidth: CGFloat = WidgetMetrics.baseCapsuleWidth
+    private var lastDrawAt: Date?
+
     private var dragScreen: NSPoint?
     private var frameOrigin: NSPoint?
     private var dragged = false
@@ -21,7 +25,7 @@ final class WidgetView: NSView {
 
     /// The whole capsule is the tap target (clock in/out, undo within 15s).
     func capsuleContains(_ point: NSPoint) -> Bool {
-        let r = WidgetMetrics.capsuleRect
+        let r = WidgetMetrics.capsuleRect(width: capsuleWidth)
         let radius = WidgetMetrics.capsuleRadius
         let cx = min(max(point.x, r.minX + radius), r.maxX - radius)
         let dx = point.x - cx
@@ -35,7 +39,7 @@ final class WidgetView: NSView {
         // The visible card is the drag handle; the transparent strip on the
         // right is not. Clock-in is a tap anywhere on the capsule, decided in mouseUp.
         let local = convert(point, from: superview)
-        let interactive = NSRect(x: 0, y: 0, width: WidgetMetrics.interactiveWidth, height: bounds.height)
+        let interactive = NSRect(x: 0, y: 0, width: capsuleWidth + WidgetMetrics.capsuleInset * 2, height: bounds.height)
         return interactive.contains(local) ? self : nil
     }
 
@@ -51,7 +55,7 @@ final class WidgetView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        addCursorRect(NSRect(x: 0, y: 0, width: WidgetMetrics.interactiveWidth, height: bounds.height), cursor: .openHand)
+        addCursorRect(NSRect(x: 0, y: 0, width: capsuleWidth + WidgetMetrics.capsuleInset * 2, height: bounds.height), cursor: .openHand)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -104,13 +108,47 @@ final class WidgetView: NSView {
         guard let session else { return }
         let now = Date()
         let time = now.timeIntervalSinceReferenceDate
+        // Ease the capsule width toward its target (copy line or resting).
+        let target = targetCapsuleWidth(session: session, now: now)
+        let dt = lastDrawAt.map { now.timeIntervalSince($0) } ?? 1.0 / 30
+        lastDrawAt = now
+        let step = 1 - exp(-max(0, dt) * 10)
+        capsuleWidth += (target - capsuleWidth) * CGFloat(step)
+        if abs(target - capsuleWidth) < 0.5 { capsuleWidth = target }
         drawCapsule()
-        drawReadout(session.presentation, time: time, session: session)
+        drawReadout(session.presentation, time: time, session: session, now: now)
+    }
+
+    /// Copy phase 0...1 in, 1 held, back to 0; nil when no line is showing.
+    private func copyPhase(session: Session, now: Date) -> (text: String, phase: CGFloat)? {
+        guard let pop = session.capsuleCopy else { return nil }
+        let age = now.timeIntervalSince(pop.start)
+        let tr = CapsuleCopyTiming.transition
+        guard age >= 0, age <= CapsuleCopyTiming.total else { return nil }
+        let raw: Double
+        if age < tr { raw = age / tr }
+        else if age > tr + CapsuleCopyTiming.hold { raw = 1 - (age - tr - CapsuleCopyTiming.hold) / tr }
+        else { raw = 1 }
+        // Smoothstep so the flip settles instead of stopping abruptly.
+        let eased = raw * raw * (3 - 2 * raw)
+        return (pop.text, CGFloat(min(1, max(0, eased))))
+    }
+
+    private func copyFont() -> NSFont { NSFont.systemFont(ofSize: 15, weight: .medium) }
+
+    private func targetCapsuleWidth(session: Session, now: Date) -> CGFloat {
+        guard let copy = copyPhase(session: session, now: now) else {
+            return WidgetMetrics.baseCapsuleWidth
+        }
+        // Dot + copy + amount + padding; only as wide as the line needs.
+        let textW = TextDraw.width(copy.text, font: copyFont())
+        let needed = WidgetMetrics.valueX + textW + 92
+        return min(WidgetMetrics.maxCapsuleWidth, max(WidgetMetrics.baseCapsuleWidth, needed))
     }
 
     /// Black Dynamic-Island capsule: full radius, soft shadow, hairline rim.
     private func drawCapsule() {
-        let rect = WidgetMetrics.capsuleRect
+        let rect = WidgetMetrics.capsuleRect(width: capsuleWidth)
         let path = NSBezierPath(roundedRect: rect, xRadius: WidgetMetrics.capsuleRadius, yRadius: WidgetMetrics.capsuleRadius)
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
@@ -126,9 +164,10 @@ final class WidgetView: NSView {
         path.stroke()
     }
 
-    private func drawReadout(_ presentation: Presentation, time: TimeInterval, session: Session) {
+    private func drawReadout(_ presentation: Presentation, time: TimeInterval, session: Session, now: Date) {
         let accent = Palette.color(presentation.accent)
-        let midY = WidgetMetrics.capsuleRect.midY
+        let midY = WidgetMetrics.capsuleRect(width: capsuleWidth).midY
+        let copy = copyPhase(session: session, now: now)
 
         // Status dot; gently breathing while working.
         var dotAlpha: CGFloat = 1
@@ -141,14 +180,16 @@ final class WidgetView: NSView {
         NSBezierPath(ovalIn: NSRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)).fill()
 
         if presentation.weekendTitle != nil {
-            // Rest day / weekend: two quiet words, nothing else.
+            // Rest day / weekend: title flips to a rest copy line now and then.
             let title = presentation.isRestDay ? "休息日" : "周末"
             let font = NSFont.systemFont(ofSize: 19, weight: .semibold)
-            TextDraw.string(title, baselineLeft: CGPoint(x: WidgetMetrics.valueX, y: midY + font.capHeight / 2), font: font)
+            drawFlip(copy: copy, midY: midY) { alpha, dy in
+                TextDraw.string(title, baselineLeft: CGPoint(x: WidgetMetrics.valueX, y: midY + font.capHeight / 2 + dy), font: font, alpha: alpha)
+            }
             let note = "不用打卡"
             let noteFont = NSFont.systemFont(ofSize: 13, weight: .regular)
             let w = TextDraw.width(note, font: noteFont)
-            TextDraw.string(note, baselineLeft: CGPoint(x: WidgetMetrics.amountRightX - w, y: midY + noteFont.capHeight / 2),
+            TextDraw.string(note, baselineLeft: CGPoint(x: WidgetMetrics.amountRightX(capsuleWidth: capsuleWidth) - w, y: midY + noteFont.capHeight / 2),
                             font: noteFont, color: NSColor(hex: 0x98989F))
             return
         }
@@ -158,18 +199,20 @@ final class WidgetView: NSView {
         let hero = presentation.offNumeric ? presentation.offValue : "已下班"
         let heroFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .semibold)
         let fitted = TextDraw.fitted(hero, base: heroFont, maxWidth: 150)
-        TextDraw.string(hero, baselineLeft: CGPoint(x: WidgetMetrics.valueX, y: midY + fitted.capHeight / 2), font: fitted)
+        drawFlip(copy: copy, midY: midY) { alpha, dy in
+            TextDraw.string(hero, baselineLeft: CGPoint(x: WidgetMetrics.valueX, y: midY + fitted.capHeight / 2 + dy), font: fitted, alpha: alpha)
+        }
 
         // Earned amount, right-aligned, grey, two decimals ticking.
         let amount = ClockFormat.earnedText(amount: presentation.earnedAmount, currency: session.schedule.currency)
         let amountFont = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
         let aw = TextDraw.width(amount, font: amountFont)
-        TextDraw.string(amount, baselineLeft: CGPoint(x: WidgetMetrics.amountRightX - aw, y: midY + amountFont.capHeight / 2),
+        TextDraw.string(amount, baselineLeft: CGPoint(x: WidgetMetrics.amountRightX(capsuleWidth: capsuleWidth) - aw, y: midY + amountFont.capHeight / 2),
                         font: amountFont, color: NSColor(hex: 0x98989F))
 
         // Day progress as a hairline along the capsule's bottom edge.
         if presentation.progress > 0 {
-            let rect = WidgetMetrics.capsuleRect
+            let rect = WidgetMetrics.capsuleRect(width: capsuleWidth)
             let inset = WidgetMetrics.capsuleRadius
             let trackW = rect.width - inset * 2
             let y = rect.maxY - 5
@@ -183,6 +226,21 @@ final class WidgetView: NSView {
         }
     }
 
+    /// Countdown/title slides up and fades as the copy line slides in from
+    /// below; the reverse on the way out. Amount and dot stay put.
+    private func drawFlip(copy: (text: String, phase: CGFloat)?, midY: CGFloat,
+                          hero: (CGFloat, CGFloat) -> Void) {
+        guard let copy else { hero(1, 0); return }
+        let phase = copy.phase
+        hero(1 - phase, -10 * phase)
+        let font = copyFont()
+        let maxW = capsuleWidth - WidgetMetrics.valueX - 92
+        let fitted = TextDraw.fitted(copy.text, base: font, maxWidth: max(60, maxW))
+        TextDraw.string(copy.text,
+                        baselineLeft: CGPoint(x: WidgetMetrics.valueX,
+                                              y: midY + fitted.capHeight / 2 + 10 * (1 - phase)),
+                        font: fitted, alpha: phase)
+    }
 }
 
 enum WidgetWindow {
@@ -237,8 +295,13 @@ enum WidgetWindow {
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         if let saved, saved.x.isFinite, saved.y.isFinite {
             let rect = NSRect(x: saved.x, y: saved.y, width: size.width, height: size.height)
+            // Inset proportionally: the capsule window is only 72pt tall, so a
+            // fixed 40pt vertical inset made the rect empty and every saved
+            // position looked offscreen (widget reset on relaunch).
+            let probe = rect.insetBy(dx: min(40, size.width / 4), dy: min(16, size.height / 4))
+            let center = NSPoint(x: rect.midX, y: rect.midY)
             let onSomeScreen = NSScreen.screens.contains {
-                $0.visibleFrame.intersects(rect.insetBy(dx: 40, dy: 40))
+                $0.visibleFrame.intersects(probe) || $0.visibleFrame.contains(center)
             }
             if onSomeScreen {
                 return clampedOrigin(NSPoint(x: saved.x, y: saved.y), size: size)
@@ -253,7 +316,7 @@ enum WidgetWindow {
     static func clampedOrigin(_ origin: NSPoint, size: NSSize) -> NSPoint {
         let screens = NSScreen.screens.map(\.visibleFrame)
         guard !screens.isEmpty else { return origin }
-        let interactive = NSSize(width: WidgetMetrics.interactiveWidth, height: size.height)
+        let interactive = NSSize(width: WidgetMetrics.baseCapsuleWidth + WidgetMetrics.capsuleInset * 2, height: size.height)
         func overlapArea(_ point: NSPoint) -> CGFloat {
             let rect = NSRect(origin: point, size: interactive)
             return screens.map { screen in

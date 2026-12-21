@@ -3,20 +3,27 @@ import AppKit
 /// v3 "Dynamic Island" capsule metrics. The window is a little larger than
 /// the capsule itself so the soft shadow has room to fall.
 enum WidgetMetrics {
-    static let size = NSSize(width: 320, height: 72)
-    /// Whole capsule is the drag handle and the clock-in tap target.
-    static let interactiveWidth: CGFloat = 320
+    /// Window is wider than the resting capsule so a long copy line can
+    /// stretch the capsule to the right (Dynamic-Island style) without
+    /// resizing the window mid-animation. The extra strip is transparent
+    /// and click-through; only the capsule itself is interactive.
+    static let size = NSSize(width: 480, height: 72)
     static let capsuleInset: CGFloat = 10
-    static var capsuleRect: NSRect {
+    static let baseCapsuleWidth: CGFloat = 300
+    static let maxCapsuleWidth: CGFloat = 460
+    static func capsuleRect(width: CGFloat) -> NSRect {
         NSRect(x: capsuleInset, y: capsuleInset,
-               width: size.width - capsuleInset * 2,
-               height: size.height - capsuleInset * 2)
+               width: width, height: size.height - capsuleInset * 2)
     }
+    static var capsuleRect: NSRect { capsuleRect(width: baseCapsuleWidth) }
     static var capsuleRadius: CGFloat { capsuleRect.height / 2 }
     static let dotCenter = CGPoint(x: 38, y: 36)
     static let dotRadius: CGFloat = 5
     static let valueX: CGFloat = 58
-    static let amountRightX: CGFloat = 288
+    static func amountRightX(capsuleWidth: CGFloat) -> CGFloat {
+        capsuleInset + capsuleWidth - 22
+    }
+    static var amountRightX: CGFloat { amountRightX(capsuleWidth: baseCapsuleWidth) }
 }
 
 /// Status-dot colours, restrained Apple system palette.

@@ -23,6 +23,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let errorLabel = NSTextField(labelWithString: "")
     private let loginBox = NSButton(checkboxWithTitle: "开机时启动", target: nil, action: nil)
     private let restBox = NSButton(checkboxWithTitle: "今天休息", target: nil, action: nil)
+    private let copyBox = NSButton(checkboxWithTitle: "胶囊文案轮播", target: nil, action: nil)
     private let clockButton = NSButton(title: "打上班卡", target: nil, action: nil)
     private let undoButton = NSButton(title: "撤销打卡", target: nil, action: nil)
     private let dayStatusLabel = NSTextField(wrappingLabelWithString: "")
@@ -43,7 +44,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         window.backgroundColor = NSColor(hex: 0x1C1C1E)
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 520, height: 680))
+        window.setContentSize(NSSize(width: 520, height: 716))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -121,6 +122,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         restBox.target = self
         restBox.action = #selector(restToggled)
         let dayRow = row(title: "今日", controls: [clockButton, undoButton, restBox])
+        copyBox.target = self
+        copyBox.action = #selector(copyToggled)
+        let copyRow = row(title: "胶囊", controls: [copyBox])
         dayStatusLabel.font = NSFont.systemFont(ofSize: 12)
         dayStatusLabel.textColor = .secondaryLabelColor
         dayStatusLabel.maximumNumberOfLines = 0
@@ -160,7 +164,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, dayRow, dayStatusLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, dayRow, copyRow, dayStatusLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -458,6 +462,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let isWorkday = session.schedule.isWorkday(moment.weekday)
         let isRest = session.isRestDay(moment)
         restBox.state = isRest ? .on : .off
+        copyBox.state = session.schedule.copyRotation ? .on : .off
         // Same rule as the menu item: on a weekend today is already rest.
         restBox.isEnabled = isWorkday
         switch session.menuClockAction(now: now) {
@@ -497,6 +502,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     @objc private func undoTapped() {
         session.undoLastTap(now: Date())
+        refreshDayControls()
+    }
+
+    @objc private func copyToggled() {
+        var schedule = session.schedule
+        schedule.copyRotation = copyBox.state == .on
+        session.updateSchedule(schedule)
         refreshDayControls()
     }
 

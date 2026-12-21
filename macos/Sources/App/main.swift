@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // desktop must pass through.
         let interactive = NSRect(
             x: panel.frame.minX, y: panel.frame.minY,
-            width: WidgetMetrics.interactiveWidth, height: panel.frame.height
+            width: view.capsuleWidth + WidgetMetrics.capsuleInset * 2, height: panel.frame.height
         )
         let inside = interactive.contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside {
