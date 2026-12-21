@@ -244,12 +244,12 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(earned_cents(0, quota, monthly), 0)
         self.assertEqual(earned_cents(120, quota, 0), 0)
         self.assertEqual(earned_cents(120, quota, monthly), 417)
-        self.assertEqual(earned_line(120, quota, monthly), "今日已赚 ¥4.1667")
-        self.assertEqual(earned_line(120, quota, monthly, "$"), "今日已赚 $4.1667")
-        self.assertEqual(earned_line(120, quota, monthly, "€"), "今日已赚 €4.1667")
-        self.assertEqual(earned_line(120, quota, monthly, "£"), "今日已赚 £4.1667")
+        self.assertEqual(earned_line(120, quota, monthly), "今日已赚 ¥4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "$"), "今日已赚 $4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "€"), "今日已赚 €4.17")
+        self.assertEqual(earned_line(120, quota, monthly, "£"), "今日已赚 £4.17")
         self.assertEqual(earned_cents(quota, quota, monthly), 100000)
-        self.assertEqual(earned_line(0, quota, monthly), "今日已赚 ¥0.0000")
+        self.assertEqual(earned_line(0, quota, monthly), "今日已赚 ¥0.00")
         # Lunch is not in the counted minutes, so a full default day is exactly one daily salary.
         self.assertEqual(worked(clock("09:30"), clock("18:30")), quota)
 
@@ -278,9 +278,9 @@ class MockupTests(unittest.TestCase):
     def test_status_bar_money_carries_currency_symbol(self):
         quota = clock("8:00")
         monthly = 21750 * 100
-        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly), "¥4.1667")
-        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 0, quota, monthly), "¥0.0000")
-        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly, "$"), "$4.1667")
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly), "¥4.17")
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 0, quota, monthly), "¥0.00")
+        self.assertEqual(status_bar_text("earned", 0, clock("18:30"), 120, quota, monthly, "$"), "$4.17")
         self.assertEqual(status_bar_text("untilOff", clock("16:15:10"), clock("18:30"), 0, quota, 0), "02:14:50")
         self.assertEqual(status_bar_text("worked", 0, clock("18:30"), 125, quota, 0), "00:02:05")
 

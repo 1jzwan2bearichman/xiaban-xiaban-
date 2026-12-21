@@ -255,7 +255,7 @@ final class Session {
         let today = record.rolled(to: moment.dayKey)
         if schedule.statusBarStyle == .earned {
             // Fractional + auto-accrual from scheduled start: the amount
-            // visibly ticks at four decimals even before any punch.
+            // visibly ticks by the cent even before any punch.
             let seconds = StageEngine.earnedWorkedSeconds(moment: moment, record: today, schedule: schedule)
             let amount = ClockFormat.earnedAmount(
                 workedSeconds: seconds, quota: schedule.workSeconds,

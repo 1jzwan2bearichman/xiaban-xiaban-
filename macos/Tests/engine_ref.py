@@ -106,7 +106,7 @@ def earned_amount(worked_seconds, quota, monthly_cents):
 
 
 def earned_text(amount, symbol="¥"):
-    return f"{symbol}{max(0.0, amount):.4f}"
+    return f"{symbol}{max(0.0, amount):.2f}"
 
 
 def earned_line(worked, quota, monthly_cents, symbol="¥"):

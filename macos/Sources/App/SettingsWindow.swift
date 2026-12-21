@@ -22,6 +22,11 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let hintLabel = NSTextField(wrappingLabelWithString: "")
     private let errorLabel = NSTextField(labelWithString: "")
     private let loginBox = NSButton(checkboxWithTitle: "开机时启动", target: nil, action: nil)
+    private let restBox = NSButton(checkboxWithTitle: "今天休息", target: nil, action: nil)
+    private let clockButton = NSButton(title: "打上班卡", target: nil, action: nil)
+    private let undoButton = NSButton(title: "撤销打卡", target: nil, action: nil)
+    private let dayStatusLabel = NSTextField(wrappingLabelWithString: "")
+    private var refreshTimer: Timer?
 
     init(session: Session) {
         self.session = session
@@ -35,13 +40,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         window.title = "设置"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 520, height: 600))
+        window.setContentSize(NSSize(width: 520, height: 680))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
 
     func show() {
         reloadFields()
+        startRefreshTimer()
         window.center()
         if #available(macOS 14.0, *) {
             NSApp.activate()
@@ -98,11 +104,30 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         stylePopup.action = #selector(styleChanged)
         let styleRow = row(title: "状态栏样式", controls: [stylePopup])
 
+        // Today's clock + rest controls live here too, not only in the
+        // menu-bar menu where they were hard to find. Both read and write
+        // the same Session state as the menu items, so the two surfaces
+        // can never disagree.
+        clockButton.bezelStyle = .rounded
+        clockButton.target = self
+        clockButton.action = #selector(clockTapped)
+        undoButton.bezelStyle = .rounded
+        undoButton.target = self
+        undoButton.action = #selector(undoTapped)
+        undoButton.isHidden = true
+        restBox.target = self
+        restBox.action = #selector(restToggled)
+        let dayRow = row(title: "今日", controls: [clockButton, undoButton, restBox])
+        dayStatusLabel.font = NSFont.systemFont(ofSize: 12)
+        dayStatusLabel.textColor = .secondaryLabelColor
+        dayStatusLabel.maximumNumberOfLines = 0
+        dayStatusLabel.preferredMaxLayoutWidth = 460
+
         hintLabel.font = NSFont.systemFont(ofSize: 12)
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
         hintLabel.preferredMaxLayoutWidth = 460
-        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到小数点后四位实时跳动；打卡后按实际时间算，加班继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
+        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到分实时跳动；打卡后按实际时间算，加班继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
         errorLabel.font = NSFont.systemFont(ofSize: 12)
         errorLabel.textColor = .systemRed
         errorLabel.maximumNumberOfLines = 2
@@ -116,7 +141,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         loginHint.maximumNumberOfLines = 0
         loginHint.preferredMaxLayoutWidth = 420
 
-        let footnote = NSTextField(wrappingLabelWithString: "点团子打上班卡，再点打下班卡。过了晚上 12 点还没打下班卡，会自动结束当天，第二天重新开始，隔夜不计入。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
+        let footnote = NSTextField(wrappingLabelWithString: "打卡可以点团子、用上面的按钮，或从菜单栏菜单里打；「今天休息」开关和菜单栏里的是同一个。过了晚上 12 点还没打下班卡，会自动结束当天，第二天重新开始，隔夜不计入。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
         footnote.font = NSFont.systemFont(ofSize: 12)
         footnote.textColor = .secondaryLabelColor
         footnote.maximumNumberOfLines = 0
@@ -132,7 +157,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, dayRow, dayStatusLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -143,6 +168,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
             stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            dayStatusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             hintLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             loginHint.widthAnchor.constraint(equalTo: stack.widthAnchor),
             footnote.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -214,6 +240,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         // Registered but awaiting system approval still counts as "on";
         // showing it off invites a second register() that can throw.
         loginBox.state = (LoginItem.isEnabled || LoginItem.needsSystemApproval) ? .on : .off
+        refreshDayControls()
         refreshPay(schedule)
         if LoginItem.needsSystemApproval {
             errorLabel.stringValue = "开机启动还在等系统允许。请到「系统设置 → 通用 → 登录项」里打开「下班倒计时」。"
@@ -407,14 +434,86 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
+    // MARK: - Today: clock + rest (shared Session state with the menu)
+
+    /// While the window is open, re-read Session state a few times a second
+    /// so clock/rest changes made from the menu bar or the blob, stage
+    /// progression, and the 15s undo window expiry all show up here
+    /// instead of leaving stale controls.
+    private func startRefreshTimer() {
+        refreshTimer?.invalidate()
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self, self.window.isVisible else { return }
+            self.refreshDayControls()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        refreshTimer = timer
+    }
+
+    private func refreshDayControls(now: Date = Date()) {
+        let moment = Moment(date: now)
+        let isWorkday = session.schedule.isWorkday(moment.weekday)
+        let isRest = session.isRestDay(moment)
+        restBox.state = isRest ? .on : .off
+        // Same rule as the menu item: on a weekend today is already rest.
+        restBox.isEnabled = isWorkday
+        switch session.menuClockAction(now: now) {
+        case .clockIn:
+            clockButton.title = "打上班卡"
+            clockButton.isEnabled = true
+            dayStatusLabel.stringValue = "还没打上班卡。不打卡今日已赚也会从上班时间自动累计，打卡后按实际时间算。"
+        case .makeup:
+            clockButton.title = "补上班卡"
+            clockButton.isEnabled = true
+            dayStatusLabel.stringValue = "已过上班时间还没打卡，可以补一张上班卡。"
+        case .clockOut:
+            clockButton.title = "打下班卡"
+            clockButton.isEnabled = true
+            dayStatusLabel.stringValue = "工作中。打下班卡后今日已赚冻结在下班时刻。"
+        case .none:
+            clockButton.isEnabled = false
+            if isRest {
+                clockButton.title = "打上班卡"
+                dayStatusLabel.stringValue = "今天休息中，团子睡觉，不打卡。关掉「今天休息」就恢复上班日。"
+            } else if !isWorkday {
+                clockButton.title = "打上班卡"
+                dayStatusLabel.stringValue = "周末休息，不用打卡。"
+            } else {
+                clockButton.title = "已打下班卡"
+                dayStatusLabel.stringValue = "今天已打下班卡。打错了可以在 15 秒内撤销。"
+            }
+        }
+        undoButton.isHidden = !session.canUndoTap(now: now)
+    }
+
+    @objc private func clockTapped() {
+        // Same path as the menu-bar clock item: named action, no undo-toggle.
+        session.tap(now: Date(), allowUndo: false)
+        refreshDayControls()
+    }
+
+    @objc private func undoTapped() {
+        session.undoLastTap(now: Date())
+        refreshDayControls()
+    }
+
+    @objc private func restToggled() {
+        session.toggleRestToday(now: Date())
+        refreshDayControls()
+    }
+
     @objc private func close() {
         // Flush any half-typed field (e.g. salary) through end-editing first,
         // so closing the window cannot silently drop it.
         window.makeFirstResponder(nil)
+        refreshTimer?.invalidate()
+        refreshTimer = nil
         window.orderOut(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
         window.makeFirstResponder(nil)
+        refreshTimer?.invalidate()
+        refreshTimer = nil
     }
 }
