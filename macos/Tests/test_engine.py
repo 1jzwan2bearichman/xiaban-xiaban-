@@ -313,7 +313,7 @@ class MockupTests(unittest.TestCase):
         self.assertEqual(data["stages"]["last_stage"]["lines"][0], "最后一小时，眼睛已经开始往门口瞟了。")
         self.assertEqual(data["stages"]["eight_hours_done"]["lines"][0], "八小时满了，钟却还不放人。")
         self.assertEqual(data["stages"]["offwork"]["lines"][0], "18:30，下班！今天辛苦啦。")
-        self.assertEqual(data["stages"]["clocked_out_weekend"]["lines"][0], "已下班，团子先躺为敬。")
+        self.assertEqual(data["stages"]["clocked_out_weekend"]["lines"][0], "已下班，先躺为敬。")
         self.assertEqual(data["stages"]["not_clocked_in"]["lines"][0], "上班卡还没打哦，先戳一下。")
         self.assertEqual(data["weekday_easter_eggs_early_stage"]["Mon"], "周一嘛，慢慢进入状态。")
         self.assertEqual(data["weekday_easter_eggs_early_stage"]["Fri"], "周五了，胜利就在今晚。")

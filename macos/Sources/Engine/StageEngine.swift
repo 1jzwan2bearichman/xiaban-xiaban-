@@ -181,7 +181,7 @@ enum StageEngine {
     static func summary(_ presentation: Presentation, schedule: Schedule) -> String {
         switch presentation.stage {
         case .weekendSleep:
-            return presentation.isRestDay ? "今天休息 · 团子在睡觉" : "周末 · 团子在睡觉"
+            return presentation.isRestDay ? "今天休息" : "周末休息"
         case .notClockedIn:
             return "还没打上班卡 · 距下班 \(presentation.offValue)"
         case .missedDayRest:

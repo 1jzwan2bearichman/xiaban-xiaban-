@@ -133,6 +133,8 @@ struct Schedule: Equatable, Codable {
     var monthlySalaryCents: Int = 0
     var currency: Currency = .cny
     var statusBarStyle: StatusBarStyle = .untilOff
+    /// Capsule copy rotation: countdown flips to a copy line now and then.
+    var copyRotation: Bool = true
 
     static let lunchStart = 12 * 3600
     static let lunchEnd = 13 * 3600
@@ -243,11 +245,12 @@ enum Stage: String, Equatable {
     case lastHour
     case working
 
-    /// Approved copy group. Lunch and the missed-day rest show nothing.
+    /// Approved copy group. Only the missed-day rest shows nothing.
     var copyKey: String? {
         switch self {
         case .weekendSleep, .clockedOut: return "clocked_out_weekend"
-        case .missedDayRest, .lunch: return nil
+        case .missedDayRest: return nil
+        case .lunch: return "lunch"
         case .notClockedIn: return "not_clocked_in"
         case .celebrate: return "offwork"
         case .overdue, .quotaFull: return "eight_hours_done"

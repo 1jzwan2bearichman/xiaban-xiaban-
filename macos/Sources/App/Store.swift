@@ -20,6 +20,8 @@ struct PersistedState: Codable {
     /// "yyyy-MM-dd" of a user-marked rest day. Optional: older saves lack it,
     /// and it stops matching by itself once the date passes.
     var restDay: String?
+    /// Capsule copy rotation on/off. Optional: older saves default on.
+    var copyRotation: Bool?
 
     static let empty = PersistedState(
         startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
@@ -31,12 +33,12 @@ struct PersistedState: Codable {
     private enum CodingKeys: String, CodingKey {
         case startHour, startMinute, offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
         case day, clockIn, clockOut, makeup
-        case announcedDay, announcedStage, originX, originY, restDay
+        case announcedDay, announcedStage, originX, originY, restDay, copyRotation
     }
 
     init(startHour: Int?, startMinute: Int?, offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
          day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
-         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil) {
+         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil, copyRotation: Bool? = nil) {
         self.startHour = startHour
         self.startMinute = startMinute
         self.offHour = offHour
@@ -54,6 +56,7 @@ struct PersistedState: Codable {
         self.originX = originX
         self.originY = originY
         self.restDay = restDay
+        self.copyRotation = copyRotation
     }
 
     init(from decoder: Decoder) throws {
@@ -76,6 +79,7 @@ struct PersistedState: Codable {
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         restDay = try c.decodeIfPresent(String.self, forKey: .restDay)
+        copyRotation = try c.decodeIfPresent(Bool.self, forKey: .copyRotation)
     }
 }
 
@@ -119,7 +123,8 @@ final class AppStore {
             workSeconds: state.workSeconds,
             monthlySalaryCents: min(max(0, state.monthlySalaryCents), 1_000_000_000),
             currency: Currency(rawValue: state.currency) ?? .cny,
-            statusBarStyle: StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff
+            statusBarStyle: StatusBarStyle(rawValue: state.statusBarStyle) ?? .untilOff,
+            copyRotation: state.copyRotation ?? true
         )
         if !candidate.isValid {
             let salary = min(max(0, state.monthlySalaryCents), 1_000_000_000)
@@ -129,6 +134,7 @@ final class AppStore {
             candidate.monthlySalaryCents = salary
             candidate.currency = currency
             candidate.statusBarStyle = style
+            candidate.copyRotation = state.copyRotation ?? true
         }
         return candidate
     }
@@ -171,6 +177,7 @@ final class AppStore {
             state.originY = origin.y
         }
         state.restDay = restDay?.storage
+        state.copyRotation = schedule.copyRotation
         write()
     }
 

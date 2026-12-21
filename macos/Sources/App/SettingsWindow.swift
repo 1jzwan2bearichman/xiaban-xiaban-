@@ -23,6 +23,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let errorLabel = NSTextField(labelWithString: "")
     private let loginBox = NSButton(checkboxWithTitle: "开机时启动", target: nil, action: nil)
     private let restBox = NSButton(checkboxWithTitle: "今天休息", target: nil, action: nil)
+    private let copyBox = NSButton(checkboxWithTitle: "胶囊文案轮播", target: nil, action: nil)
     private let clockButton = NSButton(title: "打上班卡", target: nil, action: nil)
     private let undoButton = NSButton(title: "撤销打卡", target: nil, action: nil)
     private let dayStatusLabel = NSTextField(wrappingLabelWithString: "")
@@ -38,9 +39,12 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         )
         super.init()
         window.title = "设置"
+        // Match the black capsule: dark appearance throughout.
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = NSColor(hex: 0x1C1C1E)
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.setContentSize(NSSize(width: 520, height: 680))
+        window.setContentSize(NSSize(width: 520, height: 716))
         build()
         // Login-item status is read only when the window opens, never at launch.
     }
@@ -118,6 +122,9 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         restBox.target = self
         restBox.action = #selector(restToggled)
         let dayRow = row(title: "今日", controls: [clockButton, undoButton, restBox])
+        copyBox.target = self
+        copyBox.action = #selector(copyToggled)
+        let copyRow = row(title: "胶囊", controls: [copyBox])
         dayStatusLabel.font = NSFont.systemFont(ofSize: 12)
         dayStatusLabel.textColor = .secondaryLabelColor
         dayStatusLabel.maximumNumberOfLines = 0
@@ -141,7 +148,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         loginHint.maximumNumberOfLines = 0
         loginHint.preferredMaxLayoutWidth = 420
 
-        let footnote = NSTextField(wrappingLabelWithString: "打卡可以点团子、用上面的按钮，或从菜单栏菜单里打；「今天休息」开关和菜单栏里的是同一个。过了晚上 12 点还没打下班卡，会自动结束当天，第二天重新开始，隔夜不计入。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
+        let footnote = NSTextField(wrappingLabelWithString: "打卡可以点桌面胶囊、用上面的按钮，或从菜单栏菜单里打；「今天休息」开关和菜单栏里的是同一个。过了晚上 12 点还没打下班卡，会自动结束当天，第二天重新开始，隔夜不计入。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
         footnote.font = NSFont.systemFont(ofSize: 12)
         footnote.textColor = .secondaryLabelColor
         footnote.maximumNumberOfLines = 0
@@ -149,7 +156,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
         let header = NSTextField(labelWithString: "下班倒计时")
         header.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
-        let subheader = NSTextField(labelWithString: "极简卡片 · 大数字 · 今日已赚实时跳动")
+        let subheader = NSTextField(labelWithString: "动态岛胶囊 · 大数字 · 今日已赚实时跳动")
         subheader.font = NSFont.systemFont(ofSize: 12)
         subheader.textColor = .secondaryLabelColor
         let done = NSButton(title: "完成", target: self, action: #selector(close))
@@ -157,7 +164,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         done.keyEquivalent = "\r"
 
         let stack = NSStackView(views: [
-            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, dayRow, dayStatusLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
+            header, subheader, startRow, offRow, workRow, salaryRow, dailyLabel, styleRow, dayRow, copyRow, dayStatusLabel, hintLabel, errorLabel, loginBox, loginHint, footnote, done,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -437,7 +444,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     // MARK: - Today: clock + rest (shared Session state with the menu)
 
     /// While the window is open, re-read Session state a few times a second
-    /// so clock/rest changes made from the menu bar or the blob, stage
+    /// so clock/rest changes made from the menu bar or the capsule, stage
     /// progression, and the 15s undo window expiry all show up here
     /// instead of leaving stale controls.
     private func startRefreshTimer() {
@@ -455,6 +462,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let isWorkday = session.schedule.isWorkday(moment.weekday)
         let isRest = session.isRestDay(moment)
         restBox.state = isRest ? .on : .off
+        copyBox.state = session.schedule.copyRotation ? .on : .off
         // Same rule as the menu item: on a weekend today is already rest.
         restBox.isEnabled = isWorkday
         switch session.menuClockAction(now: now) {
@@ -474,7 +482,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
             clockButton.isEnabled = false
             if isRest {
                 clockButton.title = "打上班卡"
-                dayStatusLabel.stringValue = "今天休息中，团子睡觉，不打卡。关掉「今天休息」就恢复上班日。"
+                dayStatusLabel.stringValue = "今天休息中，不打卡。关掉「今天休息」就恢复上班日。"
             } else if !isWorkday {
                 clockButton.title = "打上班卡"
                 dayStatusLabel.stringValue = "周末休息，不用打卡。"
@@ -494,6 +502,13 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
 
     @objc private func undoTapped() {
         session.undoLastTap(now: Date())
+        refreshDayControls()
+    }
+
+    @objc private func copyToggled() {
+        var schedule = session.schedule
+        schedule.copyRotation = copyBox.state == .on
+        session.updateSchedule(schedule)
         refreshDayControls()
     }
 

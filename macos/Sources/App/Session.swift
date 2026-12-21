@@ -5,6 +5,15 @@ struct CopyPop {
     var start: Date
 }
 
+/// Capsule copy rotation timing: flip in, hold, flip back to the countdown.
+enum CapsuleCopyTiming {
+    static let transition: TimeInterval = 0.35
+    static let hold: TimeInterval = 2.8
+    static var total: TimeInterval { transition * 2 + hold }
+    /// Idle rotation cadence when nothing happens. Events pre-empt it.
+    static let interval: TimeInterval = 5 * 60
+}
+
 struct ClickAnimation {
     enum Kind {
         case tap
@@ -69,6 +78,10 @@ final class Session {
     private(set) var restDay: DayKey?
     static let undoWindow: TimeInterval = 15
     private var popLead: TimeInterval = 0
+    /// Last time a copy line was shown (event or idle rotation).
+    private var lastCopyAt: Date
+    /// Hour-of-day last announced, for the on-the-hour line.
+    private var lastHourMark: Int?
     private var origin: (x: Double, y: Double)?
 
     init(store: AppStore, catalog: CopyCatalog, now: Date = Date()) {
@@ -87,6 +100,9 @@ final class Session {
         }
         self.restDay = store.state.restDay.flatMap(DayKey.init(storage:))
         self.stageEnteredAt = now
+        // First idle line about a minute after launch, so the feature is
+        // discoverable without waiting a full interval.
+        self.lastCopyAt = now.addingTimeInterval(-(CapsuleCopyTiming.interval - 60))
         self.presentation = StageEngine.present(moment: moment, record: self.record, schedule: self.schedule, restDay: restDay == moment.dayKey)
         tick(now: now)
     }
@@ -143,9 +159,11 @@ final class Session {
         if stage != announcedStage {
             announcedStage = stage
             stageEnteredAt = now
-            if let line = catalog.pick(stage: stage, weekday: moment.weekday, avoiding: lastLine) {
+            if schedule.copyRotation,
+               let line = catalog.pick(stage: stage, weekday: moment.weekday, avoiding: lastLine) {
                 pop = CopyPop(text: line, start: now.addingTimeInterval(popLead))
                 lastLine = line
+                lastCopyAt = now
             } else {
                 pop = nil
             }
@@ -153,6 +171,7 @@ final class Session {
             dirty = true
         }
         presentation = StageEngine.present(moment: moment, record: record, schedule: schedule, restDay: isRestDay(moment))
+        updateCapsuleCopy(now: now, moment: moment, stage: stage)
         if dirty { persist() }
     }
 
@@ -183,6 +202,7 @@ final class Session {
             click = ClickAnimation(started: now, kind: .pokeRelax)
         }
         tick(now: now)
+        showEventCopy(now: now)
         persist()
     }
 
@@ -209,8 +229,47 @@ final class Session {
         self.lastTap = nil
         click = ClickAnimation(started: now, kind: .tap)
         tick(now: now)
+        showEventCopy(now: now)
         persist()
         return true
+    }
+
+    /// Copy line currently flipping through the capsule, if any.
+    var capsuleCopy: CopyPop? { schedule.copyRotation ? pop : nil }
+
+    /// Event line (clock in/out, undo): replaces whatever is showing.
+    private func showEventCopy(now: Date) {
+        guard schedule.copyRotation else { pop = nil; return }
+        let moment = Moment(date: now)
+        let stage = StageEngine.stage(moment: moment, record: record, schedule: schedule, restDay: isRestDay(moment))
+        if let line = catalog.pick(stage: stage, weekday: moment.weekday, avoiding: lastLine) {
+            pop = CopyPop(text: line, start: now)
+            lastLine = line
+            lastCopyAt = now
+        }
+    }
+
+    /// Expire the current line; fire the on-the-hour line and the idle
+    /// rotation. Stage changes and taps are handled at their call sites.
+    private func updateCapsuleCopy(now: Date, moment: Moment, stage: Stage) {
+        if let pop, now.timeIntervalSince(pop.start) > CapsuleCopyTiming.total {
+            self.pop = nil
+        }
+        guard schedule.copyRotation else { pop = nil; return }
+        let hour = moment.secondOfDay / 3600
+        let onTheHour = lastHourMark != nil && lastHourMark != hour && moment.secondOfDay % 3600 < 60
+        lastHourMark = hour
+        guard pop == nil else { return }
+        let idleDue = now.timeIntervalSince(lastCopyAt) >= CapsuleCopyTiming.interval
+        guard onTheHour || idleDue else { return }
+        if let line = catalog.pick(stage: stage, weekday: moment.weekday, avoiding: lastLine) {
+            pop = CopyPop(text: line, start: now)
+            lastLine = line
+            lastCopyAt = now
+        } else if idleDue {
+            // Stage has no lines (missed-day rest): retry next interval.
+            lastCopyAt = now
+        }
     }
 
     func isRestDay(_ moment: Moment) -> Bool { restDay == moment.dayKey }
