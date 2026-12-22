@@ -120,10 +120,10 @@ enum ScheduleEdit: Equatable {
     case work
 }
 
-/// Start, clock-out, and the daily quota. Lunch and workdays stay fixed.
-/// The three clocks stay in agreement: counted time from start to clock-out, minus lunch, is the quota.
+/// Start, off time, and the daily quota. Lunch and workdays stay fixed.
+/// The three clocks stay in agreement: counted time from start to off time, minus lunch, is the quota.
 struct Schedule: Equatable, Codable {
-    /// Nil on saves from before start was editable. Those still derive the start from clock-out and the quota.
+    /// Nil on saves from before start was editable. Those still derive the start from off time and the quota.
     var startHour: Int? = nil
     var startMinute: Int? = nil
     var offHour: Int
@@ -156,7 +156,7 @@ struct Schedule: Equatable, Codable {
 
     func isWorkday(_ weekday: Int) -> Bool { Self.workdays.contains(weekday) }
 
-    /// The start the user set, or, for an older save, the start implied by clock-out and the quota.
+    /// The start the user set, or, for an older save, the start implied by off time and the quota.
     /// Default 18:30 and 8 hours is 09:30. Nil when that start does not fall on the same day.
     var nominalStart: Int? {
         if let start = explicitStart {
@@ -183,8 +183,8 @@ struct Schedule: Equatable, Codable {
         return true
     }
 
-    /// Keep start, clock-out, and the quota as one fact. Editing start or clock-out recomputes the quota
-    /// (lunch removed). Editing the quota keeps the start and moves clock-out. Nil when the result
+    /// Keep start, off time, and the quota as one fact. Editing start or off time recomputes the quota
+    /// (lunch removed). Editing the quota keeps the start and moves off time. Nil when the result
     /// leaves the day or the quota limits.
     func applying(start: Int, off: Int, work: Int, edited: ScheduleEdit) -> Schedule? {
         let resolved: (Int, Int, Int)
@@ -198,7 +198,7 @@ struct Schedule: Equatable, Codable {
             resolved = (start, off, counted)
         case .work:
             guard (Self.minimumWork...Self.maximumWork).contains(work) else { return nil }
-            guard let off = WorkMath.clockOut(
+            guard let off = WorkMath.offTime(
                 start: start, work: work, lunchStart: Self.lunchStart, lunchEnd: Self.lunchEnd
             ) else { return nil }
             resolved = (start, off, work)
@@ -213,51 +213,22 @@ struct Schedule: Equatable, Codable {
     }
 }
 
-struct DayRecord: Equatable, Codable {
-    var day: DayKey
-    var clockIn: Int?
-    var clockOut: Int?
-    /// True when today's clock-in was a make-up backdated to the nominal start.
-    var makeup: Bool
-    /// Explicit "I'm working overtime" confirmation. Without it earnings
-    /// freeze at the scheduled clock-out time even if still clocked in,
-    /// so forgetting to clock out does not keep the amount rising.
-    var overtimeConfirmed: Bool = false
-
-    static func empty(on day: DayKey) -> DayRecord {
-        DayRecord(day: day, clockIn: nil, clockOut: nil, makeup: false)
-    }
-
-    /// A new calendar day drops yesterday, including a shift left open past midnight.
-    func rolled(to today: DayKey) -> DayRecord {
-        day == today ? self : .empty(on: today)
-    }
-
-    var isClockedIn: Bool { clockIn != nil && clockOut == nil }
-    var isClockedOut: Bool { clockIn != nil && clockOut != nil }
-}
-
 enum Stage: String, Equatable {
     case weekendSleep
-    case clockedOut
-    case missedDayRest
-    case notClockedIn
+    case beforeWork
     case celebrate
     case overdue
-    case quotaFull
     case lunch
     case lastHour
     case working
 
-    /// Approved copy group. Only the missed-day rest shows nothing.
     var copyKey: String? {
         switch self {
-        case .weekendSleep, .clockedOut: return "clocked_out_weekend"
-        case .missedDayRest: return nil
-        case .lunch: return "lunch"
-        case .notClockedIn: return "not_clocked_in"
+        case .weekendSleep: return "rest_weekend"
+        case .beforeWork: return "before_work"
         case .celebrate: return "offwork"
-        case .overdue, .quotaFull: return "eight_hours_done"
+        case .overdue: return "eight_hours_done"
+        case .lunch: return "lunch"
         case .lastHour: return "last_stage"
         case .working: return "early"
         }
@@ -265,15 +236,12 @@ enum Stage: String, Equatable {
 }
 
 enum Accent: String, Equatable {
-    case notIn
+    case beforeWork
     case working
     case lunch
     case lastHour
-    case quota
     case celebrate
     case overdue
-    case clockedOut
-    case rest
     case weekend
 }
 
@@ -317,8 +285,8 @@ enum ClockFormat {
         return String(format: "%02d:%02d", s / 3600, (s % 3600) / 60)
     }
 
-    /// Menu-bar countdown until today's clock-out. Floors to HH:MM.
-    /// The last partial minute and any time after clock-out both read 00:00.
+    /// Menu-bar countdown until today's off time. Floors to HH:MM.
+    /// The last partial minute and any time after off time both read 00:00.
     static func menuBarCountdown(now secondOfDay: Int, off offSecond: Int) -> String {
         let remain = max(0, offSecond - secondOfDay)
         return hm(remain)
@@ -341,8 +309,8 @@ enum ClockFormat {
     /// China monthly pay divisor. Daily pay = monthly pay / 21.75.
     static let payDaysPerMonth = 21.75
 
-    /// Counted work today, over the scheduled day (clock-out span minus lunch), times daily pay.
-    /// Not clocked in, or no salary, is 0. Lunch is already excluded from `worked`.
+    /// Counted work today (scheduled span minus lunch) times daily pay.
+    /// No salary is 0. Lunch is already excluded from `worked`.
     static func earnedCents(worked: Int, quota: Int, monthlyCents: Int) -> Int {
         guard monthlyCents > 0, quota > 0, worked > 0 else { return 0 }
         let raw = Double(monthlyCents) * Double(worked) / (payDaysPerMonth * Double(quota))

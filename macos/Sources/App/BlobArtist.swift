@@ -31,15 +31,12 @@ enum Palette {
     static func color(_ accent: Accent) -> NSColor {
         let hex: UInt32
         switch accent {
-        case .notIn: hex = 0x8E8E93       // not started yet: grey
+        case .beforeWork: hex = 0x8E8E93  // before work: grey
         case .working: hex = 0x30D158     // working: green
         case .lunch: hex = 0xFF9F0A       // lunch: orange
         case .lastHour: hex = 0x30D158    // still working: green
-        case .quota: hex = 0x30D158
         case .celebrate: hex = 0x0A84FF   // off work: blue
-        case .overdue: hex = 0xFF9F0A     // overtime, not clocked out: orange
-        case .clockedOut: hex = 0x0A84FF  // clocked out: blue
-        case .rest: hex = 0x8E8E93
+        case .overdue: hex = 0xFF9F0A     // past off time: orange
         case .weekend: hex = 0x8E8E93     // rest / weekend: grey
         }
         return NSColor(hex: hex)

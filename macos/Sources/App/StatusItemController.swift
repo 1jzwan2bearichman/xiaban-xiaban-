@@ -5,10 +5,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let session: Session
     private let onSettings: () -> Void
     private let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let clockItem = NSMenuItem(title: "打上班卡", action: nil, keyEquivalent: "")
-    private let undoItem = NSMenuItem(title: "撤销打卡", action: nil, keyEquivalent: "")
     private let restItem = NSMenuItem(title: "今天休息", action: nil, keyEquivalent: "")
-    private let overtimeItem = NSMenuItem(title: "确认加班（金额继续涨）", action: nil, keyEquivalent: "")
     private var shownStatus = ""
     private var shownClock = ""
     private var shownStyle: StatusBarStyle?
@@ -34,16 +31,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         status.isEnabled = false
         menu.addItem(status)
         menu.addItem(.separator())
-        // Fallback clock-in/out when the widget is lost, covered, or offscreen.
-        clockItem.action = #selector(clockTapped)
-        clockItem.target = self
-        menu.addItem(clockItem)
-        undoItem.action = #selector(undoTapped)
-        undoItem.target = self
-        menu.addItem(undoItem)
-        overtimeItem.action = #selector(overtimeTapped)
-        overtimeItem.target = self
-        menu.addItem(overtimeItem)
         restItem.action = #selector(restTapped)
         restItem.target = self
         menu.addItem(restItem)
@@ -90,37 +77,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         refresh()
     }
 
-    /// Clock item follows the stage; undo only inside its 15s window;
-    /// rest toggle is a checkmark for today only.
     private func updateMenuItems(now: Date) {
-        switch session.menuClockAction(now: now) {
-        case .clockIn:
-            clockItem.title = "打上班卡"
-            clockItem.isHidden = false
-            clockItem.isEnabled = true
-        case .makeup:
-            clockItem.title = "补上班卡"
-            clockItem.isHidden = false
-            clockItem.isEnabled = true
-        case .clockOut:
-            clockItem.title = "打下班卡"
-            clockItem.isHidden = false
-            clockItem.isEnabled = true
-        case .none:
-            // Weekend/rest: keep the item visible but disabled, so it is
-            // clear clocking is off today. Already clocked out: hide it,
-            // undo (when available) is the only clock action left.
-            clockItem.title = "打上班卡"
-            clockItem.isHidden = !session.isResting(now: now)
-            clockItem.isEnabled = false
-        }
-        undoItem.isHidden = !session.canUndoTap(now: now)
-        overtimeItem.isHidden = !session.canConfirmOvertime(now: now)
-        overtimeItem.isEnabled = true
-        undoItem.isEnabled = true
         let moment = Moment(date: now)
         restItem.state = session.isRestDay(moment) ? .on : .off
-        // On a weekend today is already rest; marking it would do nothing.
         restItem.isEnabled = session.schedule.isWorkday(moment.weekday)
     }
 
@@ -148,21 +107,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         item.button?.setAccessibilityLabel(
             session.statusBarAccessibilityLabel(clock: clock, at: Date())
         )
-    }
-
-    @objc private func clockTapped() {
-        session.tap(now: Date(), allowUndo: false)
-        refresh()
-    }
-
-    @objc private func undoTapped() {
-        session.undoLastTap(now: Date())
-        refresh()
-    }
-
-    @objc private func overtimeTapped() {
-        session.confirmOvertime(now: Date())
-        refresh()
     }
 
     @objc private func restTapped() {

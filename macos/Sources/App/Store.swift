@@ -10,9 +10,6 @@ struct PersistedState: Codable {
     var currency: String
     var statusBarStyle: String
     var day: String?
-    var clockIn: Int?
-    var clockOut: Int?
-    var makeup: Bool
     var announcedDay: String?
     var announcedStage: String?
     var originX: Double?
@@ -22,25 +19,23 @@ struct PersistedState: Codable {
     var restDay: String?
     /// Capsule copy rotation on/off. Optional: older saves default on.
     var copyRotation: Bool?
-    /// Explicit overtime confirmation for today. Optional: older saves lack it.
-    var overtimeConfirmed: Bool?
 
     static let empty = PersistedState(
         startHour: 9, startMinute: 30, offHour: 18, offMinute: 30, workSeconds: 8 * 3600, monthlySalaryCents: 0,
         currency: Currency.cny.rawValue, statusBarStyle: StatusBarStyle.untilOff.rawValue,
-        day: nil, clockIn: nil, clockOut: nil, makeup: false,
+        day: nil,
         announcedDay: nil, announcedStage: nil, originX: nil, originY: nil
     )
 
     private enum CodingKeys: String, CodingKey {
         case startHour, startMinute, offHour, offMinute, workSeconds, monthlySalaryCents, currency, statusBarStyle
-        case day, clockIn, clockOut, makeup
-        case announcedDay, announcedStage, originX, originY, restDay, copyRotation, overtimeConfirmed
+        case day
+        case announcedDay, announcedStage, originX, originY, restDay, copyRotation
     }
 
     init(startHour: Int?, startMinute: Int?, offHour: Int, offMinute: Int, workSeconds: Int, monthlySalaryCents: Int, currency: String, statusBarStyle: String,
-         day: String?, clockIn: Int?, clockOut: Int?, makeup: Bool,
-         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil, copyRotation: Bool? = nil, overtimeConfirmed: Bool? = nil) {
+         day: String?,
+         announcedDay: String?, announcedStage: String?, originX: Double?, originY: Double?, restDay: String? = nil, copyRotation: Bool? = nil) {
         self.startHour = startHour
         self.startMinute = startMinute
         self.offHour = offHour
@@ -50,16 +45,12 @@ struct PersistedState: Codable {
         self.currency = currency
         self.statusBarStyle = statusBarStyle
         self.day = day
-        self.clockIn = clockIn
-        self.clockOut = clockOut
-        self.makeup = makeup
         self.announcedDay = announcedDay
         self.announcedStage = announcedStage
         self.originX = originX
         self.originY = originY
         self.restDay = restDay
         self.copyRotation = copyRotation
-        self.overtimeConfirmed = overtimeConfirmed
     }
 
     init(from decoder: Decoder) throws {
@@ -73,17 +64,16 @@ struct PersistedState: Codable {
         monthlySalaryCents = try c.decodeIfPresent(Int.self, forKey: .monthlySalaryCents) ?? 0
         currency = try c.decodeIfPresent(String.self, forKey: .currency) ?? Currency.cny.rawValue
         statusBarStyle = try c.decodeIfPresent(String.self, forKey: .statusBarStyle) ?? StatusBarStyle.untilOff.rawValue
+        // Legacy clockIn/clockOut/makeup/overtimeConfirmed/day keys in old
+        // saves are ignored: v3.3 is countdown-only, unknown keys decode
+        // harmlessly and are dropped on the next save.
         day = try c.decodeIfPresent(String.self, forKey: .day)
-        clockIn = try c.decodeIfPresent(Int.self, forKey: .clockIn)
-        clockOut = try c.decodeIfPresent(Int.self, forKey: .clockOut)
-        makeup = try c.decodeIfPresent(Bool.self, forKey: .makeup) ?? false
         announcedDay = try c.decodeIfPresent(String.self, forKey: .announcedDay)
         announcedStage = try c.decodeIfPresent(String.self, forKey: .announcedStage)
         originX = try c.decodeIfPresent(Double.self, forKey: .originX)
         originY = try c.decodeIfPresent(Double.self, forKey: .originY)
         restDay = try c.decodeIfPresent(String.self, forKey: .restDay)
         copyRotation = try c.decodeIfPresent(Bool.self, forKey: .copyRotation)
-        overtimeConfirmed = try c.decodeIfPresent(Bool.self, forKey: .overtimeConfirmed)
     }
 }
 
@@ -143,25 +133,7 @@ final class AppStore {
         return candidate
     }
 
-    func record(today: DayKey) -> DayRecord {
-        guard let storage = state.day, let day = DayKey(storage: storage) else {
-            return .empty(on: today)
-        }
-        // Drop out-of-range or reversed clock times from a damaged save
-        // instead of showing e.g. a 277:46 clock-in pill.
-        func sane(_ seconds: Int?) -> Int? {
-            guard let seconds, (0..<24 * 3600).contains(seconds) else { return nil }
-            return seconds
-        }
-        let clockIn = sane(state.clockIn)
-        var clockOut = sane(state.clockOut)
-        if let clockIn, let out = clockOut, out < clockIn { clockOut = nil }
-        if clockIn == nil { clockOut = nil }
-        return DayRecord(day: day, clockIn: clockIn, clockOut: clockOut, makeup: state.makeup && clockIn != nil, overtimeConfirmed: (state.overtimeConfirmed ?? false) && clockIn != nil)
-            .rolled(to: today)
-    }
-
-    func save(schedule: Schedule, record: DayRecord, announcedDay: String?, announcedStage: Stage?, origin: (x: Double, y: Double)?, restDay: DayKey?) {
+    func save(schedule: Schedule, announcedDay: String?, announcedStage: Stage?, origin: (x: Double, y: Double)?, restDay: DayKey?) {
         state.startHour = schedule.startHour
         state.startMinute = schedule.startMinute
         state.offHour = schedule.offHour
@@ -170,11 +142,7 @@ final class AppStore {
         state.monthlySalaryCents = max(0, schedule.monthlySalaryCents)
         state.currency = schedule.currency.rawValue
         state.statusBarStyle = schedule.statusBarStyle.rawValue
-        state.day = record.day.storage
-        state.clockIn = record.clockIn
-        state.clockOut = record.clockOut
-        state.makeup = record.makeup
-        state.overtimeConfirmed = record.overtimeConfirmed
+        state.day = nil
         state.announcedDay = announcedDay
         state.announcedStage = announcedStage?.rawValue
         if let origin {
@@ -186,7 +154,7 @@ final class AppStore {
         write()
     }
 
-    /// Wait for the last save. Used only when quitting, so a clock-out is not lost.
+    /// Wait for the last save. Used only when quitting.
     func flush() {
         writer.sync {}
     }

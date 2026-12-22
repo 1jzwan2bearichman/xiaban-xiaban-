@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Single instance: two copies would write the same state.json and
-        // overwrite each other's settings and clock record. Hand off to the
+        // overwrite each other's settings. Hand off to the
         // copy that is already running (the lower pid wins a simultaneous
         // launch, so both do not quit) and exit before touching any state.
         if let bundleID = Bundle.main.bundleIdentifier {

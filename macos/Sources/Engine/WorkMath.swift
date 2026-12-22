@@ -7,7 +7,7 @@ enum WorkMath {
         return max(0, hi - lo)
     }
 
-    /// Walk backward from clock-out until the worked time, excluding lunch, equals `work`.
+    /// Walk backward from off time until the worked time, excluding lunch, equals `work`.
     /// One lunch interval settles in a few steps. Returns nil if the start is before midnight.
     static func nominalStart(off: Int, work: Int, lunchStart: Int, lunchEnd: Int) -> Int? {
         guard work > 0, off > 0 else { return nil }
@@ -36,8 +36,8 @@ enum WorkMath {
         return max(0, (end - start) - max(0, hi - lo))
     }
 
-    /// Clock-out that makes counted work, excluding lunch, equal `work`. Nil if it is not the same day.
-    static func clockOut(start: Int, work: Int, lunchStart: Int, lunchEnd: Int) -> Int? {
+    /// Off time that makes counted work, excluding lunch, equal `work`. Nil if it is not the same day.
+    static func offTime(start: Int, work: Int, lunchStart: Int, lunchEnd: Int) -> Int? {
         guard work > 0, start >= 0, start < 24 * 3600 else { return nil }
         let span = wallClock(now: start, need: work, lunchStart: lunchStart, lunchEnd: lunchEnd)
         let off = start + span

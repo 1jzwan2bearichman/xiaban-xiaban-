@@ -33,8 +33,8 @@ struct CopyCatalog {
             "last_stage": ["最后一小时，眼睛已经开始往门口瞟了。"],
             "eight_hours_done": ["八小时满了，钟却还不放人。"],
             "offwork": ["下班！今天辛苦啦。"],
-            "clocked_out_weekend": ["已下班，先躺为敬。"],
-            "not_clocked_in": ["上班卡还没打哦，先戳一下。"],
+            "rest_weekend": ["已下班，先躺为敬。"],
+            "before_work": ["还没到上班时间，先慢慢来。"],
             "lunch": ["午休时间到，先把饭吃好。", "工时暂停，脑子也暂停一下。"],
         ],
         eggs: ["Mon": "周一嘛，慢慢进入状态。", "Fri": "周五了，胜利就在今晚。"]

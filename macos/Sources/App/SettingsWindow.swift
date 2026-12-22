@@ -24,8 +24,6 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
     private let loginBox = NSButton(checkboxWithTitle: "开机时启动", target: nil, action: nil)
     private let restBox = NSButton(checkboxWithTitle: "今天休息", target: nil, action: nil)
     private let copyBox = NSButton(checkboxWithTitle: "胶囊文案轮播", target: nil, action: nil)
-    private let clockButton = NSButton(title: "打上班卡", target: nil, action: nil)
-    private let undoButton = NSButton(title: "撤销打卡", target: nil, action: nil)
     private let dayStatusLabel = NSTextField(wrappingLabelWithString: "")
     private var refreshTimer: Timer?
 
@@ -108,20 +106,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         stylePopup.action = #selector(styleChanged)
         let styleRow = row(title: "状态栏样式", controls: [stylePopup])
 
-        // Today's clock + rest controls live here too, not only in the
-        // menu-bar menu where they were hard to find. Both read and write
-        // the same Session state as the menu items, so the two surfaces
-        // can never disagree.
-        clockButton.bezelStyle = .rounded
-        clockButton.target = self
-        clockButton.action = #selector(clockTapped)
-        undoButton.bezelStyle = .rounded
-        undoButton.target = self
-        undoButton.action = #selector(undoTapped)
-        undoButton.isHidden = true
+        // Rest toggle shares Session state with the menu-bar item.
         restBox.target = self
         restBox.action = #selector(restToggled)
-        let dayRow = row(title: "今日", controls: [clockButton, undoButton, restBox])
+        let dayRow = row(title: "今日", controls: [restBox])
         copyBox.target = self
         copyBox.action = #selector(copyToggled)
         let copyRow = row(title: "胶囊", controls: [copyBox])
@@ -134,7 +122,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         hintLabel.textColor = .secondaryLabelColor
         hintLabel.maximumNumberOfLines = 0
         hintLabel.preferredMaxLayoutWidth = 460
-        hintLabel.stringValue = "今日已赚不用打卡也会从上班时间自动累计，精确到分实时跳动；打卡后按实际时间算；到下班时间金额自动停，真加班在菜单栏点「确认加班」才继续涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
+        hintLabel.stringValue = "今日已赚按排班自动累计：上班前为 0，工作中按已过工时（扣午休）精确到分实时跳动，与倒计时同一套逻辑、同步开始和结束；到下班时间倒计时归零、金额停在日薪，不再涨。改上班时间或下班时间，工作时长会按两端之间、扣掉午休 12:00–13:00 之后重算。改工作时长，下班时间跟着移，上班时间不动。三个数始终对得上。默认上班 09:30、下班 18:30、每天 8 小时。工作日是周一到周五。"
         errorLabel.font = NSFont.systemFont(ofSize: 12)
         errorLabel.textColor = .systemRed
         errorLabel.maximumNumberOfLines = 2
@@ -148,7 +136,7 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         loginHint.maximumNumberOfLines = 0
         loginHint.preferredMaxLayoutWidth = 420
 
-        let footnote = NSTextField(wrappingLabelWithString: "打卡可以点桌面胶囊、用上面的按钮，或从菜单栏菜单里打；「今天休息」开关和菜单栏里的是同一个。过了晚上 12 点还没打下班卡，会自动结束当天，第二天重新开始，隔夜不计入。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
+        let footnote = NSTextField(wrappingLabelWithString: "胶囊可以拖到桌面任意位置，单击不做任何事。「今天休息」开关和菜单栏里的是同一个。没有打卡：倒计时和今日已赚都只按上下班时间走。这个应用不联网，也不申请辅助功能或屏幕录制权限。")
         footnote.font = NSFont.systemFont(ofSize: 12)
         footnote.textColor = .secondaryLabelColor
         footnote.maximumNumberOfLines = 0
@@ -441,12 +429,10 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         }
     }
 
-    // MARK: - Today: clock + rest (shared Session state with the menu)
+    // MARK: - Today: rest (shared Session state with the menu)
 
-    /// While the window is open, re-read Session state a few times a second
-    /// so clock/rest changes made from the menu bar or the capsule, stage
-    /// progression, and the 15s undo window expiry all show up here
-    /// instead of leaving stale controls.
+    /// While the window is open, re-read Session state a few times a
+    /// second so rest changes and stage progression show up here.
     private func startRefreshTimer() {
         refreshTimer?.invalidate()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -463,46 +449,14 @@ final class SettingsController: NSObject, NSTextFieldDelegate, NSWindowDelegate 
         let isRest = session.isRestDay(moment)
         restBox.state = isRest ? .on : .off
         copyBox.state = session.schedule.copyRotation ? .on : .off
-        // Same rule as the menu item: on a weekend today is already rest.
         restBox.isEnabled = isWorkday
-        switch session.menuClockAction(now: now) {
-        case .clockIn:
-            clockButton.title = "打上班卡"
-            clockButton.isEnabled = true
-            dayStatusLabel.stringValue = "还没打上班卡。不打卡今日已赚也会从上班时间自动累计，打卡后按实际时间算。"
-        case .makeup:
-            clockButton.title = "补上班卡"
-            clockButton.isEnabled = true
-            dayStatusLabel.stringValue = "已过上班时间还没打卡，可以补一张上班卡。"
-        case .clockOut:
-            clockButton.title = "打下班卡"
-            clockButton.isEnabled = true
-            dayStatusLabel.stringValue = "工作中。打下班卡后今日已赚冻结在下班时刻。"
-        case .none:
-            clockButton.isEnabled = false
-            if isRest {
-                clockButton.title = "打上班卡"
-                dayStatusLabel.stringValue = "今天休息中，不打卡。关掉「今天休息」就恢复上班日。"
-            } else if !isWorkday {
-                clockButton.title = "打上班卡"
-                dayStatusLabel.stringValue = "周末休息，不用打卡。"
-            } else {
-                clockButton.title = "已打下班卡"
-                dayStatusLabel.stringValue = "今天已打下班卡。打错了可以在 15 秒内撤销。"
-            }
+        if isRest {
+            dayStatusLabel.stringValue = "今天休息中。关掉「今天休息」就恢复上班日。"
+        } else if !isWorkday {
+            dayStatusLabel.stringValue = "周末休息。"
+        } else {
+            dayStatusLabel.stringValue = session.statusLine
         }
-        undoButton.isHidden = !session.canUndoTap(now: now)
-    }
-
-    @objc private func clockTapped() {
-        // Same path as the menu-bar clock item: named action, no undo-toggle.
-        session.tap(now: Date(), allowUndo: false)
-        refreshDayControls()
-    }
-
-    @objc private func undoTapped() {
-        session.undoLastTap(now: Date())
-        refreshDayControls()
     }
 
     @objc private func copyToggled() {

@@ -23,7 +23,7 @@ final class WidgetView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { false }
 
-    /// The whole capsule is the tap target (clock in/out, undo within 15s).
+    /// Capsule bounds, for hit-testing the drag handle.
     func capsuleContains(_ point: NSPoint) -> Bool {
         let r = WidgetMetrics.capsuleRect(width: capsuleWidth)
         let radius = WidgetMetrics.capsuleRadius
@@ -36,8 +36,8 @@ final class WidgetView: NSView {
     private var downLocal: NSPoint?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // The visible card is the drag handle; the transparent strip on the
-        // right is not. Clock-in is a tap anywhere on the capsule, decided in mouseUp.
+        // The visible capsule is the drag handle; the transparent strip
+        // on the right is not. Clicking does nothing -- drag only.
         let local = convert(point, from: superview)
         let interactive = NSRect(x: 0, y: 0, width: capsuleWidth + WidgetMetrics.capsuleInset * 2, height: bounds.height)
         return interactive.contains(local) ? self : nil
@@ -87,19 +87,12 @@ final class WidgetView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let wasDrag = dragged
-        // A tap must also end on the capsule; pressing it and releasing
-        // elsewhere (without dragging) is a cancelled tap, not a clock toggle.
-        let upLocal = convert(event.locationInWindow, from: nil)
-        let onCapsule = (downLocal.map(capsuleContains) ?? false) && capsuleContains(upLocal)
         dragScreen = nil
         frameOrigin = nil
         downLocal = nil
         dragged = false
         if wasDrag, let origin = window?.frame.origin {
             onMoved?(origin)
-        } else if onCapsule {
-            session?.tap(now: Date())
-            needsDisplay = true
         }
     }
 
@@ -186,7 +179,7 @@ final class WidgetView: NSView {
             drawFlip(copy: copy, midY: midY) { alpha, dy in
                 TextDraw.string(title, baselineLeft: CGPoint(x: WidgetMetrics.valueX, y: midY + font.capHeight / 2 + dy), font: font, alpha: alpha)
             }
-            let note = "不用打卡"
+            let note = "休息中"
             let noteFont = NSFont.systemFont(ofSize: 13, weight: .regular)
             let w = TextDraw.width(note, font: noteFont)
             TextDraw.string(note, baselineLeft: CGPoint(x: WidgetMetrics.amountRightX(capsuleWidth: capsuleWidth) - w, y: midY + noteFont.capHeight / 2),
@@ -194,9 +187,9 @@ final class WidgetView: NSView {
             return
         }
 
-        // Hero: countdown, big monospaced digits. After clock-out the
-        // engine's "已到点" becomes a plain "已下班".
-        let hero = presentation.offNumeric ? presentation.offValue : "已下班"
+        // Hero: countdown, big monospaced digits; past off time it
+        // reads "已下班" while earnings stay frozen.
+        let hero = presentation.stage == .overdue || presentation.stage == .celebrate ? "已下班" : presentation.offValue
         let heroFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .semibold)
         let fitted = TextDraw.fitted(hero, base: heroFont, maxWidth: 150)
         drawFlip(copy: copy, midY: midY) { alpha, dy in
@@ -265,7 +258,7 @@ enum WidgetWindow {
         panel.hasShadow = false
         panel.hidesOnDeactivate = false
         // Borderless: AppKit's own window drag never starts. mouseDragged moves the frame.
-        // isMovableByWindowBackground would also drag a click and steal the capsule's clock-in tap.
+        // isMovableByWindowBackground would fight the manual drag.
         panel.isMovable = false
         panel.isMovableByWindowBackground = false
         panel.isReleasedWhenClosed = false

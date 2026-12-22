@@ -1,7 +1,8 @@
 """Reference for the workday rules. Keep this in step with macos/Sources/Engine.
 
-Expected numbers in the tests come from the v2.2 overview and the v2.3 make-up flow,
-not from running this file against itself.
+v3.3: countdown only, no clock-in/out. One progress value (counted work
+elapsed / quota, lunch removed, clamped to [start, off]) drives both the
+countdown and today's earnings, so they start and stop together.
 """
 
 from __future__ import annotations
@@ -43,8 +44,8 @@ def worked(start, end, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
     return max(0, (end - start) - overlap(start, end, lunch_start, lunch_end))
 
 
-def clock_out(start, work, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
-    """Clock-out on the same day whose counted work, lunch removed, equals `work`."""
+def off_time(start, work, lunch_start=LUNCH_START, lunch_end=LUNCH_END):
+    """Off time on the same day whose counted work, lunch removed, equals `work`."""
     if work <= 0 or start < 0 or start >= 24 * 3600:
         return None
     off = start + wall_clock(start, work, lunch_start, lunch_end)
@@ -78,7 +79,7 @@ def hm(seconds):
 
 
 def menu_bar_countdown(now, off):
-    """HH:MM until clock-out. The last partial minute and anything past it are 00:00."""
+    """HH:MM until off time. The last partial minute and anything past it are 00:00."""
     return hm(max(0, off - now))
 
 
@@ -150,9 +151,11 @@ def clock(text):
 
 
 class Schedule:
-    def __init__(self, off="18:30", work="8:00"):
+    def __init__(self, off="18:30", work="8:00", start=None, monthly_cents=0):
         self.off = clock(off)
         self.work = clock(work) if isinstance(work, str) else work
+        self.start = clock(start) if isinstance(start, str) else start
+        self.monthly_cents = monthly_cents
 
     @property
     def off_text(self):
@@ -160,107 +163,89 @@ class Schedule:
 
     @property
     def nominal(self):
+        if self.start is not None:
+            return self.start if self.start < self.off else None
         return nominal_start(self.off, self.work)
 
     @property
     def valid(self):
         start = self.nominal
-        return (
-            MIN_WORK <= self.work <= MAX_WORK
-            and start is not None
-            and 0 <= start < self.off
-        )
+        if not (MIN_WORK <= self.work <= MAX_WORK and start is not None and 0 <= start < self.off):
+            return False
+        return self.start is None or worked(start, self.off) == self.work
 
 
-def roll(record_day, today, clock_in, clock_out, makeup):
-    if record_day == today:
-        return clock_in, clock_out, makeup
-    return None, None, False
-
-
-def stage(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
+def stage(weekday, now, schedule: Schedule, rest_day=False):
     if rest_day or weekday not in WORKDAYS:
         return "weekendSleep"
-    clocked_out = clock_in is not None and clock_out is not None
-    clocked_in = clock_in is not None and clock_out is None
-    if clocked_out:
-        return "clockedOut"
-    if not clocked_in and now >= schedule.off:
-        return "missedDayRest"
-    if not clocked_in:
-        return "notClockedIn"
-    if now >= schedule.off and not makeup and now < schedule.off + CELEBRATION:
+    start = schedule.nominal
+    if start is not None and now < start:
+        return "beforeWork"
+    if schedule.off <= now < schedule.off + CELEBRATION:
         return "celebrate"
     if now >= schedule.off:
         return "overdue"
-    done = worked(clock_in, now)
-    if done >= schedule.work:
-        return "quotaFull"
     if LUNCH_START <= now < LUNCH_END:
         return "lunch"
-    need = schedule.work - done
-    if wall_clock(now, need) < LAST_HOUR or (schedule.off - now) < LAST_HOUR:
+    if schedule.off - now < LAST_HOUR:
         return "lastHour"
     return "working"
 
 
 COPY_KEY = {
-    "weekendSleep": "clocked_out_weekend",
-    "clockedOut": "clocked_out_weekend",
-    "missedDayRest": None,
-    "notClockedIn": "not_clocked_in",
+    "weekendSleep": "rest_weekend",
+    "beforeWork": "before_work",
     "celebrate": "offwork",
     "overdue": "eight_hours_done",
-    "quotaFull": "eight_hours_done",
-    "lunch": None,
+    "lunch": "lunch",
     "lastHour": "last_stage",
     "working": "early",
 }
 
 
-def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False, overtime=False):
-    current = stage(weekday, now, clock_in, clock_out, makeup, schedule, rest_day)
+def earned_worked_seconds(now, schedule: Schedule):
+    """Counted work from the scheduled start, lunch removed, frozen at off."""
+    start = schedule.nominal
+    if start is None:
+        return 0
+    return worked(start, min(now, schedule.off))
+
+
+def progress(now, schedule: Schedule):
+    if schedule.work <= 0:
+        return 0.0
+    return min(1.0, max(0.0, earned_worked_seconds(now, schedule) / schedule.work))
+
+
+def present(weekday, now, schedule: Schedule, rest_day=False):
+    current = stage(weekday, now, schedule, rest_day)
     phrase = amount(schedule.work)
     if current == "weekendSleep":
         return {
-            "stage": current,
-            "hours": "",
-            "off": "",
-            "worked": "",
-            "pill": "今天休息 · 不用打卡" if rest_day else "周末 · 不用打卡",
+            "stage": current, "hours": "", "off": "", "worked": "",
+            "pill": "今天休息" if rest_day else "周末休息",
             "title": "休息日快乐" if rest_day else "周末快乐",
-            "copy": COPY_KEY[current],
+            "copy": COPY_KEY[current], "earned": 0.0, "progress": 0.0,
         }
-    if clock_in is None:
-        done = 0
+    done = earned_worked_seconds(now, schedule)
+    if current == "beforeWork":
         hours = "未开始"
+    elif done >= schedule.work:
+        hours = f"已满 {phrase}"
     else:
-        end = clock_out if clock_out is not None else now
-        if not overtime:
-            end = min(end, schedule.off)
-        done = worked(clock_in, end)
-        if done >= schedule.work:
-            hours = f"已满 {phrase}"
-        else:
-            hours = hms(wall_clock(end, schedule.work - done))
-    if now >= schedule.off:
-        if current == "celebrate" or (current == "overdue" and not makeup):
-            off = "00:00:00"
-        else:
-            off = "已到点"
-    else:
-        off = hms(schedule.off - now)
+        end = min(now, schedule.off)
+        hours = hms(wall_clock(end, schedule.work - done))
+    off = "00:00:00" if now >= schedule.off else hms(schedule.off - now)
+    start_text = hm(schedule.nominal or 0)
     pill = {
-        "clockedOut": f"已打下班卡 {hm(clock_out or 0)}",
-        "missedDayRest": f"未打卡 · 已过 {schedule.off_text}",
-        "notClockedIn": "未打卡",
-        "celebrate": f"{schedule.off_text} 到点 · 未打下班卡",
-        "overdue": "加班中 · 金额继续累计" if overtime else f"{schedule.off_text} 已过 · 金额已停",
-        "quotaFull": f"已满 {phrase} · 未打下班卡",
+        "beforeWork": f"{start_text} 上班",
+        "celebrate": f"{schedule.off_text} 到点 · 下班啦",
+        "overdue": f"{schedule.off_text} 已过 · 金额已停",
         "lunch": "午休中 · 工时暂停",
-        "lastHour": f"工作中 · {hm(clock_in or 0)} 上班",
-        "working": f"工作中 · {hm(clock_in or 0)} 上班",
+        "lastHour": f"工作中 · {start_text} 上班",
+        "working": f"工作中 · {start_text} 上班",
     }[current]
+    earned = earned_amount(done, schedule.work, schedule.monthly_cents)
     return {
         "stage": current,
         "hours": hours,
@@ -271,17 +256,7 @@ def present(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_
         "copy": COPY_KEY[current],
         "hours_label": f"距满 {phrase}",
         "off_label": f"距 {schedule.off_text} 下班",
+        "earned": earned,
+        "earned_line": f"今日已赚 {earned_text(earned)}",
+        "progress": progress(now, schedule),
     }
-
-
-def tap(weekday, now, clock_in, clock_out, makeup, schedule: Schedule, rest_day=False):
-    current = stage(weekday, now, clock_in, clock_out, makeup, schedule, rest_day)
-    if current == "notClockedIn":
-        return now, None, False, "clockIn"
-    if current == "missedDayRest":
-        return schedule.nominal, None, True, "makeup"
-    if current in {"working", "lunch", "lastHour", "quotaFull", "celebrate", "overdue"}:
-        return clock_in, now, makeup, "clockOut"
-    if current == "clockedOut":
-        return clock_in, clock_out, makeup, "pokeRelax"
-    return clock_in, clock_out, makeup, "pokeSleep"
